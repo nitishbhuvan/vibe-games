@@ -1,0 +1,167 @@
+﻿.deep {
+  position: relative;
+  width: 100%;
+  height: clamp(460px, 65vh, 760px);
+  overflow: hidden;
+  border-radius: 14px;
+  background: #021c30;
+  color: white;
+  font: 500 14px system-ui;
+  isolation: isolate;
+  user-select: none;
+  container-type: inline-size;
+}
+.deep .sea,
+.deep .port {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+.deep .port {
+  pointer-events: none;
+  border: 12px solid #112334;
+  border-radius: 29%;
+  box-shadow:
+    inset 0 0 0 3px #498997,
+    inset 0 -35px 15px #041423;
+  display: grid;
+  place-items: center;
+  color: #81fff9;
+}
+.deep button,
+.deep .nav,
+.deep .readout {
+  background: #031c2bdb;
+  color: #eefeff;
+  border: 1px solid #a8edff55;
+  border-radius: 10px;
+  padding: 10px 13px;
+  font: 600 13px system-ui;
+  touch-action: none;
+}
+.deep button {
+  cursor: pointer;
+}
+.deep button:is(:hover, :active, [aria-pressed="true"]) {
+  border-color: #60ffeb;
+  background: #114252;
+}
+.deep .bar,
+.deep .helm {
+  position: absolute;
+  inset: 16px 16px auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.deep .bar strong,
+.deep small {
+  font: 700 12px monospace;
+  letter-spacing: 2px;
+  color: #84ffec;
+}
+.deep .bar div,
+.deep .choices {
+  display: flex;
+  gap: 5px;
+}
+.deep .brief {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  padding: 55px 5% 4%;
+  background: linear-gradient(transparent, #01111fed 36%);
+  text-align: left;
+}
+.deep h2 {
+  font: 800 clamp(32px, 6cqw, 64px)/1 system-ui;
+  letter-spacing: -0.055em;
+  color: white;
+  margin: 6px 0;
+}
+.deep p {
+  color: #c4dfec;
+  margin: 8px 0 15px;
+}
+.deep em {
+  display: block;
+  font: 12px system-ui;
+  color: #aed2df;
+}
+.deep .launch {
+  margin-top: 12px;
+  padding: 13px 26px;
+  background: #77f6dd;
+  color: #012435;
+  font-weight: 800;
+}
+.deep .nav,
+.deep .readout {
+  position: absolute;
+  top: 68px;
+  pointer-events: none;
+}
+.deep .nav {
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #90ffec;
+}
+.deep .nav span {
+  display: inline-block;
+  font-size: 20px;
+  line-height: 14px;
+}
+.deep .readout {
+  left: 16px;
+}
+.deep .helm {
+  top: auto;
+  bottom: 16px;
+  align-items: end;
+  pointer-events: none;
+}
+.deep .helm button {
+  pointer-events: auto;
+  min-height: 43px;
+}
+.deep .helm div {
+  display: grid;
+  gap: 4px;
+}
+.deep .helm div:first-child {
+  grid-template-columns: repeat(3, 42px);
+}
+.deep .helm button:last-child:nth-child(4) {
+  grid-column: 2;
+}
+@container (max-width:510px) {
+  .deep .bar,
+  .deep .helm {
+    left: 5px;
+    right: 5px;
+  }
+  .deep button,
+  .deep .readout {
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+  .deep .bar strong {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+  .deep .readout {
+    left: 5px;
+    top: 120px;
+  }
+  .deep .brief {
+    padding: 40px 10px 18px;
+  }
+  .deep .helm div:first-child {
+    grid-template-columns: repeat(3, 34px);
+  }
+  .deep .choices button {
+    flex: 1;
+  }
+}

@@ -1,3 +1,4 @@
+import { deepSignal } from './deep-signal/metadata';
 import type { GameMetadata } from './types';
 import { turboDriftMetadata } from './turbo-drift/metadata';
 import { coffee2048Metadata } from './coffee-2048/metadata';
@@ -18,6 +19,7 @@ export const ALL_GAMES: GameMetadata[] = [
   vibeClickerMetadata,
   retroJumpMetadata,
   pythonMazeMetadata,
+  deepSignal,
 ];
 
 export const getGameById = (id: string): GameMetadata | undefined => {
