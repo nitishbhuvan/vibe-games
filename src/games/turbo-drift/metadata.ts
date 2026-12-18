@@ -1,5 +1,5 @@
 import type { GameMetadata } from '../types';
-import TurboDriftGame from './index';
+import { lazy } from 'react';
 
 export const turboDriftMetadata: GameMetadata = {
   id: 'turbo-drift',
@@ -27,5 +27,5 @@ export const turboDriftMetadata: GameMetadata = {
     { key: 'Space', action: 'Handbrake / Drift' },
   ],
   type: 'canvas',
-  component: TurboDriftGame,
+  component: lazy(() => import('./index')),
 };

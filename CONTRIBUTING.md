@@ -108,7 +108,7 @@ Create `src/games/my-cool-game/metadata.ts`:
 
 ```typescript
 import type { GameMetadata } from '../types';
-import MyCoolGame from './index';
+import { lazy } from 'react';
 
 export const myCoolGameMetadata: GameMetadata = {
   id: 'my-cool-game',                           // Unique URL slug (e.g. /game/my-cool-game)
@@ -132,7 +132,7 @@ export const myCoolGameMetadata: GameMetadata = {
     { key: 'Space', action: 'Jump / Action' },
   ],
   type: 'react',                                // 'react' | 'canvas' | 'python' | 'iframe'
-  component: MyCoolGame,                        // Component reference
+  component: lazy(() => import('./index')),     // Load only when opened
 };
 ```
 

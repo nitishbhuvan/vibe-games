@@ -1,5 +1,5 @@
 import type { GameMetadata } from '../types';
-import Coffee2048Game from './index';
+import { lazy } from 'react';
 
 export const coffee2048Metadata: GameMetadata = {
   id: 'coffee-2048',
@@ -27,5 +27,5 @@ export const coffee2048Metadata: GameMetadata = {
     { key: 'U', action: 'Undo Last Move' },
   ],
   type: 'react',
-  component: Coffee2048Game,
+  component: lazy(() => import('./index')),
 };

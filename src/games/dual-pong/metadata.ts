@@ -1,5 +1,5 @@
 import type { GameMetadata } from '../types';
-import DualPongGame from './index';
+import { lazy } from 'react';
 
 export const dualPongMetadata: GameMetadata = {
   id: 'dual-pong',
@@ -26,5 +26,5 @@ export const dualPongMetadata: GameMetadata = {
     { key: 'Space', action: 'Serve / Pause' },
   ],
   type: 'canvas',
-  component: DualPongGame,
+  component: lazy(() => import('./index')),
 };

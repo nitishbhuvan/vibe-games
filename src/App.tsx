@@ -81,13 +81,8 @@ const AppContent: React.FC = () => {
     setSidebarOpen((prev) => !prev);
   };
 
-  const handleSelectCategory = (cat: GameCategory) => {
-    setSelectedCategory(cat);
-  };
-
-  const handleClearSearch = () => {
-    setSearchQuery('');
-  };
+  const closeSidebar = React.useCallback(() => setSidebarOpen(false), []);
+  const handleClearSearch = React.useCallback(() => setSearchQuery(''), []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
@@ -103,8 +98,8 @@ const AppContent: React.FC = () => {
       <Sidebar
         isOpen={sidebarOpen}
         selectedCategory={selectedCategory}
-        onSelectCategory={handleSelectCategory}
-        onClose={() => setSidebarOpen(false)}
+        onSelectCategory={setSelectedCategory}
+        onClose={closeSidebar}
       />
 
       {/* Main Content Area */}
@@ -124,7 +119,7 @@ const AppContent: React.FC = () => {
             element={
               <HomePage
                 selectedCategory={selectedCategory}
-                onSelectCategory={handleSelectCategory}
+                onSelectCategory={setSelectedCategory}
                 searchQuery={searchQuery}
                 onClearSearch={handleClearSearch}
               />

@@ -26,7 +26,6 @@ export const Header: React.FC<HeaderProps> = ({
       if (e.key === '/' && document.activeElement !== searchInputRef.current) {
         e.preventDefault();
         setMobileSearchActive(true);
-        setTimeout(() => searchInputRef.current?.focus(), 50);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -269,10 +268,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
             {/* Mobile Search Icon Button */}
             <button
-              onClick={() => {
-                setMobileSearchActive(true);
-                setTimeout(() => searchInputRef.current?.focus(), 50);
-              }}
+              onClick={() => setMobileSearchActive(true)}
               aria-label="Open search"
               className="mobile-search-btn"
               style={{

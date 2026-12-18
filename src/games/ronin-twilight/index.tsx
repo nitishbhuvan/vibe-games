@@ -5,7 +5,7 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import type { GameComponentProps } from '../types';
-import { AssetManager, type HDSpriteAssets } from './sprites';
+import { sprites, portraitUrl } from './sprites';
 import { roninAudio } from './audio';
 import { RoninGameEngine } from './engine';
 import {
@@ -13,6 +13,7 @@ import {
   INITIAL_TUTORIAL_STEPS,
   PEER_ABILITIES,
   type DialogueLine,
+  type Chapter,
   type PeerAbility,
 } from './story';
 
@@ -80,7 +81,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
   // Abilities unlocked
   const [abilities, setAbilities] = useState<Record<string, PeerAbility>>(PEER_ABILITIES);
-  const [activeAbilityPopup, setActiveAbilityPopup] = useState<any>(null);
+  const [activeAbilityPopup, setActiveAbilityPopup] = useState<Chapter['tutorialPopup'] | null>(null);
 
   // Tutorial tracking
   const [tutorialSteps, setTutorialSteps] = useState(INITIAL_TUTORIAL_STEPS);
@@ -97,19 +98,12 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
   const keysRef = useRef<{ [key: string]: boolean }>({});
   const gameEngineRef = useRef<RoninGameEngine | null>(null);
-  const assetsRef = useRef<HDSpriteAssets | null>(null);
+  const dialogueTimer = useRef<number | undefined>(undefined);
 
   // Sync mute state
   useEffect(() => {
     roninAudio.setMuted(!!isMuted);
   }, [isMuted]);
-
-  // Preload assets
-  useEffect(() => {
-    AssetManager.getInstance().ready().then((assets) => {
-      assetsRef.current = assets;
-    });
-  }, []);
 
   // Keyboard inputs
   useEffect(() => {
@@ -163,7 +157,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
     setIsTyping(true);
     let charIdx = 0;
 
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
       charIdx++;
       setTypedText(currentLine.text.slice(0, charIdx));
       if (charIdx % 3 === 0) roninAudio.playDialogueBlip();
@@ -174,13 +168,15 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
       }
     }, 28);
 
+    dialogueTimer.current = timer;
     return () => clearInterval(timer);
   }, [gameState, dialogueIndex, dialogueQueue]);
 
   // Advance dialogue
   const handleAdvanceDialogue = () => {
     if (isTyping) {
-      // Instantly finish typing
+      // Instantly finish typing without the next tick overwriting the text.
+      window.clearInterval(dialogueTimer.current);
       const currentLine = dialogueQueue[dialogueIndex];
       setTypedText(currentLine.text);
       setIsTyping(false);
@@ -212,21 +208,23 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
   // Main Canvas & Game Loop
   useEffect(() => {
+    const chapter = CHAPTERS[currentChapterIndex] || CHAPTERS[0];
+    // Fetch the next arena during dialogue, before combat resumes.
+    const bgImg = chapter.realm === 'physical' ? sprites.bgPhysical : sprites.bgShadow;
     if (gameState !== 'playing') return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.imageSmoothingEnabled = false;
 
     const engine = new RoninGameEngine();
     gameEngineRef.current = engine;
 
-    const chapter = CHAPTERS[currentChapterIndex] || CHAPTERS[0];
     engine.setRealm(chapter.realm);
 
-    const assets = AssetManager.getInstance().assets;
+    const assets = sprites;
 
     // 1. Initial Player Setup
     const player: PlayerState = {
@@ -818,9 +816,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
       }
 
       // 1. Draw Chapter Background
-      const chapter = CHAPTERS[currentChapterIndex] || CHAPTERS[0];
-      const bgImg = chapter.realm === 'physical' ? assets.bgPhysical : assets.bgShadow;
-      if (bgImg && bgImg.complete) {
+      if (bgImg.complete && bgImg.naturalWidth > 0) {
         ctx.drawImage(bgImg, 0, 0, 1024, 576);
       }
 
@@ -934,7 +930,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
       cancelAnimationFrame(animId);
       roninAudio.stopAll();
     };
-  }, [gameState, currentChapterIndex, onGameOver, onScoreUpdate, isTutorialActive, tutorialIndex, abilities]);
+  }, [gameState, currentChapterIndex, onGameOver, onScoreUpdate, isTutorialActive, tutorialIndex, abilities, startDialogue]);
 
   return (
     <div
@@ -1147,7 +1143,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
                 }}
               >
                 <img
-                  src={`/games/ronin/portrait_${dialogueQueue[dialogueIndex].portrait === 'jin' ? 'takeshi' : dialogueQueue[dialogueIndex].portrait}.png`}
+                  src={portraitUrl(dialogueQueue[dialogueIndex].portrait)}
                   alt={dialogueQueue[dialogueIndex].speaker}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />

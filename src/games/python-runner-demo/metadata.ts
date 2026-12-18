@@ -1,5 +1,5 @@
 import type { GameMetadata } from '../types';
-import PythonMazeRunnerGame from './index';
+import { lazy } from 'react';
 
 export const pythonMazeMetadata: GameMetadata = {
   id: 'python-maze',
@@ -23,5 +23,5 @@ export const pythonMazeMetadata: GameMetadata = {
     { key: 'R', action: 'Regenerate Python Maze' },
   ],
   type: 'python',
-  component: PythonMazeRunnerGame,
+  component: lazy(() => import('./index')),
 };

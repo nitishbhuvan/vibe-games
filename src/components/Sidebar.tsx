@@ -11,12 +11,12 @@ interface SidebarProps {
   onClose: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({
+export const Sidebar: React.FC<SidebarProps> = React.memo(function Sidebar({
   isOpen,
   selectedCategory,
   onSelectCategory,
   onClose,
-}) => {
+}) {
   // Count games in each category
   const getGameCount = (catId: GameCategory) => {
     if (catId === 'all') return ALL_GAMES.length;
@@ -42,7 +42,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Sidebar Container */}
       <aside
-        className="glass-panel"
+        className="glass-panel category-sidebar"
+        inert={!isOpen}
         style={{
           position: 'fixed',
           top: 0,
@@ -51,7 +52,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           width: 'min(320px, 86vw)',
           zIndex: 60,
           transform: isOpen ? 'translateX(0)' : 'translateX(-100%)',
-          transition: 'transform var(--transition-spring)',
           display: 'flex',
           flexDirection: 'column',
           borderRight: '1px solid var(--border-main)',
@@ -177,4 +177,4 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </aside>
     </>
   );
-};
+});

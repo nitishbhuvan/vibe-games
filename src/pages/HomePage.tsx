@@ -14,23 +14,23 @@ interface HomePageProps {
   onClearSearch: () => void;
 }
 
-export const HomePage: React.FC<HomePageProps> = ({
+export const HomePage: React.FC<HomePageProps> = React.memo(function HomePage({
   selectedCategory,
   onSelectCategory,
   searchQuery,
   onClearSearch,
-}) => {
-  const { sortGames, mostRecentGameId, stats } = useGameStats();
+}) {
+  const { sortGames, mostRecentGameId, stats, getGameStats, toggleFavorite } = useGameStats();
 
   // Filter games by category and search query
   const filteredGames = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
     return ALL_GAMES.filter((game) => {
       // Category match
       const matchesCategory =
         selectedCategory === 'all' || game.categories.includes(selectedCategory);
 
       // Search match
-      const q = searchQuery.toLowerCase().trim();
       const matchesSearch =
         !q ||
         game.title.toLowerCase().includes(q) ||
@@ -306,7 +306,15 @@ export const HomePage: React.FC<HomePageProps> = ({
         >
           {sortedGames.map((game, index) => {
             const isFirstRecent = index === 0 && game.id === mostRecentGameId && (stats[game.id]?.playCount ?? 0) > 0;
-            return <GameCard key={game.id} game={game} isFirstRecent={isFirstRecent} />;
+            return (
+              <GameCard
+                key={game.id}
+                game={game}
+                stats={getGameStats(game.id)}
+                toggleFavorite={toggleFavorite}
+                isFirstRecent={isFirstRecent}
+              />
+            );
           })}
         </div>
       ) : (
@@ -349,4 +357,4 @@ export const HomePage: React.FC<HomePageProps> = ({
       )}
     </div>
   );
-};
+});

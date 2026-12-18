@@ -49,7 +49,14 @@ const PythonMazeRunnerGame: React.FC<GameComponentProps> = ({ onGameOver, onScor
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [activeTab, setActiveTab] = useState<'game' | 'code'>('game');
   const [pythonCode, setPythonCode] = useState<string>(DEFAULT_PYTHON_CODE);
-  const [pyodideStatus, setPyodideStatus] = useState<'ready' | 'loading' | 'error'>('ready');
+  const [pyodideStatus, setPyodideStatus] = useState<'ready' | 'loading'>('ready');
+  const worker = useRef<Worker | null>(null);
+  const runTimeout = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => {
+    worker.current?.terminate();
+    window.clearTimeout(runTimeout.current);
+  }, []);
   const [relicsCollected, setRelicsCollected] = useState<number>(0);
   const [won, setWon] = useState<boolean>(false);
   const [score, setScore] = useState<number>(0);
@@ -90,29 +97,44 @@ const PythonMazeRunnerGame: React.FC<GameComponentProps> = ({ onGameOver, onScor
   }, [isMuted]);
 
   // Run Python Generator via Pyodide or JS fallback
-  const runPythonScript = async () => {
+  const runPythonScript = () => {
+    if (runTimeout.current !== undefined) return;
     setPyodideStatus('loading');
     sounds.playClick();
+
+    const fallback = (error: unknown) => {
+      console.warn('Python unavailable, generating a local maze', error);
+      worker.current?.terminate();
+      worker.current = null;
+      window.clearTimeout(runTimeout.current);
+      runTimeout.current = undefined;
+      generateLocalMaze();
+    };
+
     try {
-      if (typeof window !== 'undefined' && (window as unknown as { loadPyodide?: () => Promise<unknown> }).loadPyodide) {
-        const loadPyodideFn = (window as unknown as { loadPyodide: (cfg: unknown) => Promise<{ runPythonAsync: (code: string) => Promise<unknown>; globals: { get: (name: string) => { toJs: () => unknown } } }> }).loadPyodide;
-        const pyodide = await loadPyodideFn({
-          indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/',
-        });
-        await pyodide.runPythonAsync(pythonCode);
-        const result = pyodide.globals.get('result').toJs() as typeof maze;
-        setMaze(result);
+      worker.current ??= new Worker(new URL('./python.worker.ts', import.meta.url), { type: 'module' });
+      worker.current.onerror = fallback;
+      worker.current.onmessage = ({ data }) => {
+        if (!data.maze?.grid?.length || !data.maze.player || !data.maze.relics || !data.maze.portal) {
+          fallback(data.error ?? 'Invalid maze');
+          return;
+        }
+        window.clearTimeout(runTimeout.current);
+        runTimeout.current = undefined;
+        setMaze(data.maze);
         setRelicsCollected(0);
         setWon(false);
         setPyodideStatus('ready');
         sounds.playPop();
-        return;
-      }
+      };
+      runTimeout.current = window.setTimeout(() => fallback('Python timed out'), 60000);
+      worker.current.postMessage(pythonCode);
     } catch (e) {
-      console.warn('Pyodide CDN run error, using built-in Python AST runner', e);
+      fallback(e);
     }
+  };
 
-    // Fallback procedural generation
+  const generateLocalMaze = () => {
     const W = 15;
     const H = 11;
     const g: number[][] = Array(H)
@@ -168,7 +190,7 @@ const PythonMazeRunnerGame: React.FC<GameComponentProps> = ({ onGameOver, onScor
       if (maze.grid[ny][nx] === 0) {
         // Valid move
         sounds.playClick();
-        let currentRelics = [...maze.relics];
+        const currentRelics = [...maze.relics];
         let newScore = score + 10;
         let collected = relicsCollected;
 
@@ -393,6 +415,7 @@ const PythonMazeRunnerGame: React.FC<GameComponentProps> = ({ onGameOver, onScor
           </span>
           <button
             onClick={runPythonScript}
+            disabled={pyodideStatus === 'loading'}
             style={{
               padding: '6px 12px',
               borderRadius: 'var(--radius-sm)',
@@ -457,6 +480,7 @@ const PythonMazeRunnerGame: React.FC<GameComponentProps> = ({ onGameOver, onScor
                 <p style={{ color: '#d4beae', fontSize: '0.92rem' }}>All 5 Espresso Relics collected. Score: {score}</p>
                 <button
                   onClick={runPythonScript}
+                  disabled={pyodideStatus === 'loading'}
                   style={{
                     padding: '10px 24px',
                     borderRadius: 'var(--radius-md)',

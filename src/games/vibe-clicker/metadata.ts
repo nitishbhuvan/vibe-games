@@ -1,5 +1,5 @@
 import type { GameMetadata } from '../types';
-import VibeClickerGame from './index';
+import { lazy } from 'react';
 
 export const vibeClickerMetadata: GameMetadata = {
   id: 'vibe-clicker',
@@ -24,5 +24,5 @@ export const vibeClickerMetadata: GameMetadata = {
     { key: 'Number Keys 1-5', action: 'Quick Buy Upgrades' },
   ],
   type: 'react',
-  component: VibeClickerGame,
+  component: lazy(() => import('./index')),
 };

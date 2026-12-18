@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
+import { useBatchedSave } from '../utils/useBatchedSave';
 import type { AllGameStats, GameMetadata, GameSessionStats } from '../games/types';
 
 interface GameStatsContextType {
@@ -32,15 +33,9 @@ export const GameStatsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   });
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
-    } catch (e) {
-      console.error('Failed to save vibe game stats', e);
-    }
-  }, [stats]);
+  useBatchedSave(STORAGE_KEY, React.useCallback(() => stats, [stats]));
 
-  const recordPlay = (gameId: string) => {
+  const recordPlay = React.useCallback((gameId: string) => {
     setStats((prev) => {
       const current = prev[gameId] || { ...defaultStats };
       return {
@@ -52,9 +47,9 @@ export const GameStatsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         },
       };
     });
-  };
+  }, []);
 
-  const updateHighScore = (gameId: string, score: number) => {
+  const updateHighScore = React.useCallback((gameId: string, score: number) => {
     setStats((prev) => {
       const current = prev[gameId] || { ...defaultStats };
       if (score > current.highScore) {
@@ -68,9 +63,9 @@ export const GameStatsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
       return prev;
     });
-  };
+  }, []);
 
-  const toggleFavorite = (gameId: string) => {
+  const toggleFavorite = React.useCallback((gameId: string) => {
     setStats((prev) => {
       const current = prev[gameId] || { ...defaultStats };
       return {
@@ -81,7 +76,7 @@ export const GameStatsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         },
       };
     });
-  };
+  }, []);
 
   const getGameStats = (gameId: string): GameSessionStats => {
     return stats[gameId] || defaultStats;

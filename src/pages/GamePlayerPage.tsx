@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { getGameById, ALL_GAMES } from '../games/registry';
+import type { GameMetadata } from '../games/types';
 import { useGameStats } from '../context/GameStatsContext';
 import { GameCard } from '../components/GameCard';
+import { flushPendingSaves } from '../utils/useBatchedSave';
 import {
   ArrowLeft,
   Maximize2,
@@ -18,25 +20,70 @@ import {
   Flame,
 } from 'lucide-react';
 
+class GameBoundary extends React.Component<React.PropsWithChildren> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <div role="alert">
+          The game couldn’t load. <button onClick={() => window.location.reload()}>Reload game</button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function RelatedGames({ game }: { game: GameMetadata }) {
+  const { getGameStats, toggleFavorite } = useGameStats();
+  return ALL_GAMES.filter(g => g !== game).slice(0, 3).map(rg => (
+    <GameCard key={rg.id} game={rg} stats={getGameStats(rg.id)} toggleFavorite={toggleFavorite} />
+  ));
+}
+
 export const GamePlayerPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const game = getGameById(id || '');
-
   const { recordPlay, updateHighScore, getGameStats } = useGameStats();
-  const gameContainerRef = useRef<HTMLDivElement>(null);
-
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [gameKey, setGameKey] = useState(0); // Key for remounting on restart
 
   // Record play session immediately on mounting this game
   useEffect(() => {
     if (game) {
       recordPlay(game.id);
     }
-  }, [game?.id]);
+  }, [game, recordPlay]);
+
+  // Canvas games subscribe to this callback for the lifetime of a round.
+  const handleScoreUpdate = React.useCallback((score: number) => {
+    if (game) updateHighScore(game.id, score);
+  }, [game, updateHighScore]);
+
+  return (
+    <Player
+      game={game}
+      playCount={game ? getGameStats(game.id).playCount : 0}
+      handleScoreUpdate={handleScoreUpdate}
+    />
+  );
+};
+
+// High-score updates don't change the player shell or the running game.
+const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }: {
+  game: GameMetadata | undefined;
+  playCount: number;
+  handleScoreUpdate: (score: number) => void;
+}) {
+  const navigate = useNavigate();
+  const gameContainerRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [gameKey, setGameKey] = useState(0);
 
   // Fullscreen change listener
   useEffect(() => {
@@ -78,7 +125,6 @@ export const GamePlayerPage: React.FC = () => {
     );
   }
 
-  const stats = getGameStats(game.id);
   const GameComponent = game.component;
 
   const toggleFullscreen = () => {
@@ -93,6 +139,7 @@ export const GamePlayerPage: React.FC = () => {
   };
 
   const handleRestart = () => {
+    flushPendingSaves();
     setGameKey((prev) => prev + 1);
   };
 
@@ -102,13 +149,6 @@ export const GamePlayerPage: React.FC = () => {
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2000);
   };
-
-  const handleScoreUpdate = (score: number) => {
-    updateHighScore(game.id, score);
-  };
-
-  // Other related games recommendation (excluding this game)
-  const relatedGames = ALL_GAMES.filter((g) => g.id !== game.id).slice(0, 3);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '1100px', margin: '0 auto' }}>
@@ -159,7 +199,7 @@ export const GamePlayerPage: React.FC = () => {
                 </span>
                 <span>•</span>
                 <span style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
-                  <Flame size={11} style={{ display: 'inline', verticalAlign: 'middle' }} /> {stats.playCount} plays
+                  <Flame size={11} style={{ display: 'inline', verticalAlign: 'middle' }} /> {playCount} plays
                 </span>
               </div>
             </div>
@@ -266,12 +306,20 @@ export const GamePlayerPage: React.FC = () => {
           overflow: 'hidden',
         }}
       >
-        <GameComponent
-          key={gameKey}
-          isMuted={isMuted}
-          onScoreUpdate={handleScoreUpdate}
-          onGameOver={handleScoreUpdate}
-        />
+        <GameBoundary key={game.id}>
+          <React.Suspense fallback={
+            <div role="status" style={{ display: 'grid', placeItems: 'center', minHeight: 'min(55dvh, 500px)' }}>
+              Loading {game.title}…
+            </div>
+          }>
+            <GameComponent
+              key={gameKey}
+              isMuted={isMuted}
+              onScoreUpdate={handleScoreUpdate}
+              onGameOver={handleScoreUpdate}
+            />
+          </React.Suspense>
+        </GameBoundary>
       </div>
 
       {/* Details, Controls & Instructions Grid */}
@@ -369,11 +417,9 @@ export const GamePlayerPage: React.FC = () => {
       <section style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <h3 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>More Games You Might Like</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '16px' }}>
-          {relatedGames.map((rg) => (
-            <GameCard key={rg.id} game={rg} />
-          ))}
+          <RelatedGames game={game} />
         </div>
       </section>
     </div>
   );
-};
+});

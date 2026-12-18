@@ -1,5 +1,5 @@
 import type { GameMetadata } from '../types';
-import RoninTwilightGame from './index';
+import { lazy } from 'react';
 
 export const roninTwilightMetadata: GameMetadata = {
   id: 'ronin-twilight',
@@ -36,5 +36,5 @@ export const roninTwilightMetadata: GameMetadata = {
     { key: 'H', action: 'Healing Gourd' },
   ],
   type: 'canvas',
-  component: RoninTwilightGame,
+  component: lazy(() => import('./index')),
 };

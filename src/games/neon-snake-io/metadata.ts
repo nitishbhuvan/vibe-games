@@ -1,5 +1,5 @@
 import type { GameMetadata } from '../types';
-import NeonSnakeGame from './index';
+import { lazy } from 'react';
 
 export const neonSnakeMetadata: GameMetadata = {
   id: 'neon-snake-io',
@@ -25,5 +25,5 @@ export const neonSnakeMetadata: GameMetadata = {
     { key: 'Arrow Keys', action: 'Steer (Alternative)' },
   ],
   type: 'canvas',
-  component: NeonSnakeGame,
+  component: lazy(() => import('./index')),
 };

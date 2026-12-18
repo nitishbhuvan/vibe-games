@@ -1,5 +1,5 @@
 import type { GameMetadata } from '../types';
-import RetroJumpGame from './index';
+import { lazy } from 'react';
 
 export const retroJumpMetadata: GameMetadata = {
   id: 'retro-jump',
@@ -24,5 +24,5 @@ export const retroJumpMetadata: GameMetadata = {
     { key: '→ / D', action: 'Move Right' },
   ],
   type: 'canvas',
-  component: RetroJumpGame,
+  component: lazy(() => import('./index')),
 };

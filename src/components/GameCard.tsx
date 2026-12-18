@@ -1,17 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import type { GameMetadata } from '../games/types';
-import { useGameStats } from '../context/GameStatsContext';
+import type { GameMetadata, GameSessionStats } from '../games/types';
 import { Star, Play, Heart, Flame, Clock } from 'lucide-react';
 
 interface GameCardProps {
   game: GameMetadata;
   isFirstRecent?: boolean;
+  stats: GameSessionStats;
+  toggleFavorite: (id: string) => void;
 }
 
-export const GameCard: React.FC<GameCardProps> = ({ game, isFirstRecent }) => {
-  const { getGameStats, toggleFavorite } = useGameStats();
-  const stats = getGameStats(game.id);
+export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ game, isFirstRecent, stats, toggleFavorite }) {
 
   const handleHeartClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -255,4 +254,4 @@ export const GameCard: React.FC<GameCardProps> = ({ game, isFirstRecent }) => {
       </div>
     </div>
   );
-};
+});

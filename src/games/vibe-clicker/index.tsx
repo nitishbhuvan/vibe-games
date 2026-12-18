@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import type { GameComponentProps } from '../types';
 import { sounds } from '../../utils/audio';
+import { useBatchedSave } from '../../utils/useBatchedSave';
 
 interface Upgrade {
   id: string;
@@ -87,36 +88,27 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
     sounds.setMuted(!!isMuted);
   }, [isMuted]);
 
-  // Persist to LocalStorage whenever beans or upgrades change
+  const saveData = React.useCallback((): SaveData => ({
+    beans,
+    upgrades: upgrades.map(({ id, count, cost }) => ({ id, count, cost })),
+    lastSaved: Date.now(),
+  }), [beans, upgrades]);
+  useBatchedSave(STORAGE_KEY, saveData);
+
+  const score = Math.floor(beans);
   useEffect(() => {
-    try {
-      const saveData: SaveData = {
-        beans,
-        upgrades: upgrades.map((u) => ({ id: u.id, count: u.count, cost: u.cost })),
-        lastSaved: Date.now(),
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
-    } catch (e) {
-      console.error('Failed to save clicker state', e);
-    }
-  }, [beans, upgrades]);
+    onScoreUpdate?.(score);
+  }, [score, onScoreUpdate]);
 
   // Beans per second calculation
   const totalBps = upgrades.reduce((acc, u) => acc + u.cps * u.count, 0);
 
   // Background Tick
   useEffect(() => {
-    const interval = setInterval(() => {
-      if (totalBps > 0) {
-        setBeans((prev) => {
-          const next = prev + totalBps / 10;
-          onScoreUpdate?.(Math.floor(next));
-          return next;
-        });
-      }
-    }, 100);
+    if (totalBps <= 0) return;
+    const interval = setInterval(() => setBeans((prev) => prev + totalBps / 10), 100);
     return () => clearInterval(interval);
-  }, [totalBps, onScoreUpdate]);
+  }, [totalBps]);
 
   const handleMugClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -129,11 +121,7 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
     comboTimerRef.current = setTimeout(() => setCombo(1), 1200);
 
     const gained = Math.round(1 * combo);
-    setBeans((prev) => {
-      const next = prev + gained;
-      onScoreUpdate?.(Math.floor(next));
-      return next;
-    });
+    setBeans((prev) => prev + gained);
 
     sounds.playPop();
     setMugScale(0.92);
