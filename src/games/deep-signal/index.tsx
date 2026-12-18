@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { ignoreShortcut } from '../../utils/keyboard';
+import { useEffect, useRef, useState } from "react";
 import type { GameComponentProps } from "../types";
 import { start, type Mode } from "./engine";
 import { fleet } from "./models";
@@ -60,7 +61,7 @@ export default function DeepSignal({
     game.current = run;
     const s = run.state;
     function down(e: KeyboardEvent) {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (ignoreShortcut(e)) return;
       if (
         e.code === "Escape" &&
         !e.repeat &&

@@ -25,7 +25,7 @@ Modern web gaming is often cluttered with intrusive ads, heavy downloads, and cl
 
 ### ☕ Core Highlights
 * **Espresso & Cream Aesthetic**: Tailored warm coffee color palette with dark/light themes, sleek glassmorphism, and micro-interactions.
-* **Smart Vibe Sorting**: Automatically ranks your **#1 Most Recently Played** title followed by your **Most Played** games on your device via zero-backend LocalStorage.
+* **Play again** brings up to three recently opened games to the top while the library stays in a consistent order.
 * **100% Mobile & Touch Optimized**: Fluid responsive layouts, bottom quick-navigation bar, and on-screen virtual gamepads / swipe gestures for every game.
 * **Local 2-Player Battles**: Split-screen and shared-touch arcade action directly on a single phone, tablet, or keyboard.
 * **Plug & Play Extensibility**: Adding a new game takes just **one folder and one line of code** in the registry.

@@ -1,9 +1,13 @@
+import { GameLink } from './GameLink';
+import { findGames } from '../games/registry';
+import { ignoreShortcut } from '../utils/keyboard';
 import React, { useRef, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu, Search, Sun, Moon, X } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
 interface HeaderProps {
+  inGame: boolean;
   sidebarOpen: boolean;
   onToggleSidebar: () => void;
   searchQuery: string;
@@ -13,19 +17,32 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   sidebarOpen,
   onToggleSidebar,
-  searchQuery,
-  onSearchChange,
+  inGame,
+  searchQuery: libraryQuery,
+  onSearchChange: updateLibrary,
 }) => {
+  // Searching during a round must not change the library that Back restores.
+  const [gameQuery, setGameQuery] = useState('');
+  const searchQuery = inGame ? gameQuery : libraryQuery;
+  const onSearchChange = inGame ? setGameQuery : updateLibrary;
+  const matches = gameQuery.trim() ? findGames(gameQuery) : [];
   const { theme, toggleTheme } = useTheme();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [mobileSearchActive, setMobileSearchActive] = useState(false);
 
+  const submitGameSearch = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter' && matches.length > 0 && !event.nativeEvent.isComposing) {
+      event.currentTarget.closest('header')?.querySelector<HTMLAnchorElement>('.game-search a')?.click();
+    }
+  };
+
   // Keyboard shortcut '/' to focus search
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === '/' && document.activeElement !== searchInputRef.current) {
+      if (e.key === '/' && !ignoreShortcut(e)) {
         e.preventDefault();
-        setMobileSearchActive(true);
+        if (searchInputRef.current?.offsetWidth) searchInputRef.current.focus();
+        else setMobileSearchActive(true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -35,6 +52,17 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header
       className="glass-panel"
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setGameQuery('');
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setGameQuery('');
+          setMobileSearchActive(false);
+          searchInputRef.current?.blur();
+        }
+      }}
       style={{
         position: 'sticky',
         top: 0,
@@ -63,6 +91,8 @@ export const Header: React.FC<HeaderProps> = ({
             <input
               ref={searchInputRef}
               type="text"
+              aria-label="Search games"
+              onKeyDown={submitGameSearch}
               autoFocus
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
@@ -98,7 +128,7 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
           <button
-            onClick={() => setMobileSearchActive(false)}
+            onClick={() => { setMobileSearchActive(false); setGameQuery(''); }}
             style={{
               padding: '8px 12px',
               borderRadius: 'var(--radius-md)',
@@ -223,6 +253,8 @@ export const Header: React.FC<HeaderProps> = ({
             <input
               ref={searchInputRef}
               type="text"
+              aria-label="Search games"
+              onKeyDown={submitGameSearch}
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search games or tags... ('/')"
@@ -365,6 +397,14 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           </div>
         </>
+      )}
+      {gameQuery.trim() && (
+        <nav className="game-search" aria-label="Matching games">
+          {matches.length === 0 && <p role="status">No matching games</p>}
+          {matches.map(game => (
+            <GameLink key={game.id} to={`/game/${game.id}`}>{game.title}</GameLink>
+          ))}
+        </nav>
       )}
     </header>
   );

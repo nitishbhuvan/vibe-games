@@ -1,16 +1,15 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { GameLink as Link } from './GameLink';
 import type { GameMetadata, GameSessionStats } from '../games/types';
-import { Star, Play, Heart, Flame, Clock } from 'lucide-react';
+import { Star, Play, Heart, Flame } from 'lucide-react';
 
 interface GameCardProps {
   game: GameMetadata;
-  isFirstRecent?: boolean;
   stats: GameSessionStats;
   toggleFavorite: (id: string) => void;
 }
 
-export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ game, isFirstRecent, stats, toggleFavorite }) {
+export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ game, stats, toggleFavorite }) {
 
   const handleHeartClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -34,6 +33,8 @@ export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ 
     >
       {/* Thumbnail Area */}
       <Link
+        id={`cover-${game.id}`}
+        aria-label={game.title}
         to={`/game/${game.id}`}
         style={{
           position: 'relative',
@@ -58,54 +59,9 @@ export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ 
           {game.thumbnail}
         </span>
 
-        {/* Favorite Button (44x44px for touch accessibility) */}
-        <button
-          onClick={handleHeartClick}
-          aria-label="Toggle favorite"
-          style={{
-            position: 'absolute',
-            top: '10px',
-            right: '10px',
-            width: '44px',
-            height: '44px',
-            borderRadius: '50%',
-            background: 'rgba(20, 13, 9, 0.7)',
-            backdropFilter: 'blur(8px)',
-            border: '1px solid rgba(255, 255, 255, 0.2)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: stats.isFavorite ? '#e74c3c' : '#ffffff',
-            transition: 'transform var(--transition-fast)',
-            zIndex: 10,
-          }}
-        >
-          <Heart size={20} fill={stats.isFavorite ? '#e74c3c' : 'none'} />
-        </button>
-
         {/* Dynamic Status Badges */}
         <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          {isFirstRecent && stats.lastPlayed && (
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '4px 10px',
-                borderRadius: 'var(--radius-full)',
-                background: 'var(--badge-recent-bg)',
-                color: 'var(--badge-recent-text)',
-                fontSize: '0.72rem',
-                fontWeight: 800,
-                boxShadow: 'var(--shadow-sm)',
-              }}
-            >
-              <Clock size={12} />
-              <span>LAST PLAYED</span>
-            </div>
-          )}
-
-          {!isFirstRecent && stats.playCount >= 3 && (
+          {stats.playCount >= 3 && (
             <div
               style={{
                 display: 'inline-flex',
@@ -125,7 +81,7 @@ export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ 
             </div>
           )}
 
-          {game.badge && !isFirstRecent && stats.playCount < 3 && (
+          {game.badge && stats.playCount < 3 && (
             <div
               style={{
                 padding: '4px 10px',
@@ -162,10 +118,36 @@ export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ 
         </div>
       </Link>
 
+      {/* Favorite Button (44x44px for touch accessibility) */}
+      <button
+        onClick={handleHeartClick}
+        aria-pressed={stats.isFavorite}
+        aria-label={`Favorite ${game.title}`}
+        style={{
+          position: 'absolute',
+          top: '10px',
+          right: '10px',
+          width: '44px',
+          height: '44px',
+          borderRadius: '50%',
+          background: 'rgba(20, 13, 9, 0.7)',
+          backdropFilter: 'blur(8px)',
+          border: '1px solid rgba(255, 255, 255, 0.2)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: stats.isFavorite ? '#e74c3c' : '#ffffff',
+          transition: 'transform var(--transition-fast)',
+          zIndex: 10,
+        }}
+      >
+        <Heart size={20} fill={stats.isFavorite ? '#e74c3c' : 'none'} />
+      </button>
+
       {/* Card Body */}
       <div style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column', flex: 1, gap: '8px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
-          <Link to={`/game/${game.id}`}>
+          <Link id={`title-${game.id}`} to={`/game/${game.id}`}>
             <h3
               style={{
                 fontSize: '1.25rem',
@@ -228,26 +210,29 @@ export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ 
           }}
         >
           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            {stats.playCount > 0 ? `${stats.playCount} sessions` : 'New release'}
+            {stats.playCount > 0 ? `${stats.playCount} ${stats.playCount === 1 ? 'session' : 'sessions'}` : 'Not played yet'}
           </span>
 
           <Link
+            id={`play-${game.id}`}
+            aria-label={`Play ${game.title}`}
             to={`/game/${game.id}`}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
+              minHeight: '44px',
               padding: '8px 18px',
               borderRadius: 'var(--radius-full)',
               background: 'var(--accent-primary)',
-              color: '#ffffff',
+              color: 'var(--text-inverse)',
               fontSize: '0.88rem',
               fontWeight: 700,
               boxShadow: 'var(--shadow-sm)',
               transition: 'transform var(--transition-fast), box-shadow var(--transition-fast)',
             }}
           >
-            <Play size={14} fill="#ffffff" />
+            <Play size={14} fill="currentColor" />
             <span>Play</span>
           </Link>
         </div>

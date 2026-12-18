@@ -1,3 +1,5 @@
+import { usePlayViewport } from '../../utils/usePlayViewport';
+import { ignoreShortcut } from '../../utils/keyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import type { GameComponentProps } from '../types';
@@ -54,6 +56,7 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
   const [mode, setMode] = useState<'1P' | '2P'>('1P');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [gameState, setGameState] = useState<'menu' | 'playing' | 'gameover'>('menu');
+  usePlayViewport(canvasRef, gameState === 'playing');
   const [p1Score, setP1Score] = useState<number>(0);
   const [p2Score, setP2Score] = useState<number>(0);
   const [winner, setWinner] = useState<string | null>(null);
@@ -73,6 +76,7 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e)) return;
       keysRef.current[e.key] = true;
       if (['ArrowUp', 'ArrowDown', 'w', 's', ' '].includes(e.key)) {
         e.preventDefault();
@@ -97,8 +101,9 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
     const scaleY = canvas.height / rect.height;
     const midX = rect.left + rect.width / 2;
 
-    for (let i = 0; i < e.touches.length; i++) {
-      const touch = e.touches[i];
+    p1TouchYRef.current = null;
+    p2TouchYRef.current = null;
+    for (const touch of Array.from(e.targetTouches)) {
       const touchY = (touch.clientY - rect.top) * scaleY;
       if (touch.clientX < midX) {
         p1TouchYRef.current = touchY;
@@ -106,11 +111,6 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
         p2TouchYRef.current = touchY;
       }
     }
-  };
-
-  const handleCanvasTouchEnd = () => {
-    p1TouchYRef.current = null;
-    p2TouchYRef.current = null;
   };
 
   const startGame = (selectedMode: '1P' | '2P', selectedDiff: Difficulty = difficulty) => {
@@ -428,11 +428,11 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
   const currentDiff = DIFFICULTIES.find((d) => d.id === difficulty) || DIFFICULTIES[1];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', gap: '16px' }}>
+    <div className="pong-game" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', gap: '16px' }}>
       {/* Score Header */}
-      <div
+      <div className="pong-score"
         style={{
-          display: 'flex',
+          display: gameState === 'menu' ? 'none' : 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           width: '100%',
@@ -446,7 +446,7 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--accent-primary)' }}>P1 (WASD)</span>
+          <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--accent-primary)' }}>P1 (W/S)</span>
           <span style={{ fontSize: '2rem', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>{p1Score}</span>
         </div>
 
@@ -476,9 +476,11 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
       </div>
 
       {/* Canvas Frame with Touch Interaction */}
-      <div
+      <div className="arcade-frame"
         style={{
           position: 'relative',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr)',
           borderRadius: 'var(--radius-md)',
           overflow: 'hidden',
           boxShadow: 'var(--shadow-lg)',
@@ -493,11 +495,13 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
           height={520}
           onTouchStart={handleCanvasTouch}
           onTouchMove={handleCanvasTouch}
-          onTouchEnd={handleCanvasTouchEnd}
-          onTouchCancel={handleCanvasTouchEnd}
+          onTouchEnd={handleCanvasTouch}
+          onTouchCancel={handleCanvasTouch}
           style={{
             display: 'block',
             width: '100%',
+            gridArea: '1 / 1',
+            alignSelf: 'center',
             height: 'auto',
             aspectRatio: '820/520',
             touchAction: 'none',
@@ -506,10 +510,10 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
 
         {/* Menu Overlay with Difficulty Factor Selector */}
         {gameState === 'menu' && (
-          <div
+          <div className="arcade-menu"
             style={{
-              position: 'absolute',
-              inset: 0,
+              gridArea: '1 / 1',
+              position: 'relative',
               background: 'rgba(20, 13, 9, 0.92)',
               backdropFilter: 'blur(8px)',
               display: 'flex',
@@ -527,39 +531,8 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
               DUAL PONG BATTLE
             </h2>
             <p style={{ maxWidth: '460px', color: '#d4beae', fontSize: 'clamp(0.85rem, 2vw, 0.95rem)' }}>
-              Spin curves, deflect rallies, and adjust the ball speed difficulty factor! Touch and drag directly on screen to steer your paddle!
+              Drag on your half of the court to move your paddle. First to 7 wins.
             </p>
-
-            {/* Difficulty Speed Multiplier Picker */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent-warm)', letterSpacing: '0.04em' }}>
-                DIFFICULTY FACTOR:
-              </span>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
-                {DIFFICULTIES.map((d) => {
-                  const isSel = difficulty === d.id;
-                  return (
-                    <button
-                      key={d.id}
-                      onClick={() => setDifficulty(d.id)}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: 'var(--radius-md)',
-                        background: isSel ? d.color : 'rgba(40, 25, 16, 0.8)',
-                        color: isSel ? '#ffffff' : '#d4beae',
-                        border: isSel ? `2px solid #ffffff` : `1px solid rgba(255,255,255,0.15)`,
-                        fontWeight: 700,
-                        fontSize: '0.8rem',
-                        boxShadow: isSel ? `0 0 16px ${d.color}88` : 'none',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      {d.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
 
             {/* Mode Select Buttons */}
             <div style={{ display: 'flex', gap: '12px', marginTop: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -569,7 +542,7 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
                   padding: '10px 24px',
                   borderRadius: 'var(--radius-md)',
                   background: 'var(--accent-primary)',
-                  color: '#ffffff',
+                  color: 'var(--text-inverse)',
                   fontWeight: 700,
                   fontSize: '1rem',
                   boxShadow: 'var(--shadow-glow)',
@@ -592,15 +565,47 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
                 2 Players (Split Touch)
               </button>
             </div>
+
+            {/* Difficulty Speed Multiplier Picker */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--accent-warm)', letterSpacing: '0.04em' }}>
+                Ball speed
+              </span>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                {DIFFICULTIES.map((d) => {
+                  const isSel = difficulty === d.id;
+                  return (
+                    <button
+                      key={d.id}
+                      aria-pressed={isSel}
+                      onClick={() => setDifficulty(d.id)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 'var(--radius-md)',
+                        background: isSel ? d.color : 'rgba(40, 25, 16, 0.8)',
+                        color: isSel ? '#140d09' : '#d4beae',
+                        border: isSel ? `2px solid #ffffff` : `1px solid rgba(255,255,255,0.15)`,
+                        fontWeight: 700,
+                        fontSize: '0.8rem',
+                        boxShadow: isSel ? `0 0 16px ${d.color}88` : 'none',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {d.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
 
         {/* GameOver Overlay with Celebratory Winner Card */}
         {gameState === 'gameover' && (
-          <div
+          <div className="arcade-menu"
             style={{
-              position: 'absolute',
-              inset: 0,
+              gridArea: '1 / 1',
+              position: 'relative',
               background: 'rgba(20, 13, 9, 0.94)',
               backdropFilter: 'blur(10px)',
               display: 'flex',
@@ -687,7 +692,7 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
                   padding: '10px 28px',
                   borderRadius: 'var(--radius-md)',
                   background: 'var(--accent-primary)',
-                  color: '#fff',
+                  color: 'var(--text-inverse)',
                   fontWeight: 700,
                   fontSize: '0.95rem',
                   boxShadow: 'var(--shadow-glow)',
@@ -702,7 +707,7 @@ const DualPongGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate,
 
       {/* On-Screen Virtual Buttons & Touch Controls Guide */}
       {gameState === 'playing' && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', maxWidth: '820px', padding: '0 8px', gap: '12px', alignItems: 'center' }}>
+        <div className="pong-controls" style={{ display: 'flex', justifyContent: 'space-between', width: '100%', maxWidth: '820px', padding: '0 8px', gap: '12px', alignItems: 'center' }}>
           {/* P1 Controls */}
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
             <button

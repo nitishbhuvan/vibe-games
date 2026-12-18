@@ -24,7 +24,7 @@ export const turboDriftMetadata: GameMetadata = {
     { key: 'A / ←', action: 'Steer Left' },
     { key: 'D / →', action: 'Steer Right' },
     { key: 'S / ↓', action: 'Brake / Reverse' },
-    { key: 'Space', action: 'Handbrake / Drift' },
+    { key: 'Space (P1) / Shift (P2)', action: 'Handbrake / Drift' },
   ],
   type: 'canvas',
   component: lazy(() => import('./index')),

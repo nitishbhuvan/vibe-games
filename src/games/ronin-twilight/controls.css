@@ -1,0 +1,35 @@
+.ronin-panel { overflow-wrap: anywhere; }
+.ronin-panel button { max-width: 100%; min-height: 44px; }
+.ronin-controls { display: none; }
+@media (any-pointer: coarse), (max-width: 900px) {
+  .ronin-frame .ronin-hud, .ronin-frame .ronin-guide { display: none !important; }
+  .ronin-controls { display: grid; width: 100%; gap: 8px; }
+  .ronin-status, .ronin-status button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: .875rem;
+    font-weight: 700;
+  }
+  .ronin-status { justify-content: space-between; }
+  .ronin-status button { min-height: 44px; color: var(--accent-primary); }
+  .ronin-pad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 6px; }
+  .ronin-pad button { min-width: 44px; font-size: .875rem; }
+  .ronin-pad button:nth-child(4), .ronin-pad button:nth-child(5) {
+    color: var(--text-inverse);
+    background: var(--accent-primary);
+  }
+  .ronin-controls p { color: var(--text-secondary); font-size: .875rem; }
+}
+@media (max-width: 620px) {
+  .ronin-panel { padding: 14px !important; }
+  .ronin-panel h1, .ronin-panel h2 { font-size: 1.5rem !important; }
+  .ronin-panel button { padding: 12px !important; font-size: 1rem !important; }
+  .ronin-panel > div:first-child { font-size: 1rem !important; }
+  .ronin-panel > div:only-child { padding: 12px !important; }
+  .ronin-frame[data-state="dialogue"] .ronin-panel > div { flex-direction: column; gap: 10px !important; }
+  .ronin-frame[data-state="dialogue"] .ronin-panel > div > div:first-child {
+    width: 56px !important;
+    height: 56px !important;
+  }
+}

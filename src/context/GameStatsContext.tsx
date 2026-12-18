@@ -1,6 +1,7 @@
+import { readSaved } from '../utils/storage';
 import React, { createContext, useContext, useState } from 'react';
 import { useBatchedSave } from '../utils/useBatchedSave';
-import type { AllGameStats, GameMetadata, GameSessionStats } from '../games/types';
+import type { AllGameStats, GameSessionStats } from '../games/types';
 
 interface GameStatsContextType {
   stats: AllGameStats;
@@ -8,8 +9,6 @@ interface GameStatsContextType {
   updateHighScore: (gameId: string, score: number) => void;
   toggleFavorite: (gameId: string) => void;
   getGameStats: (gameId: string) => GameSessionStats;
-  sortGames: (games: GameMetadata[]) => GameMetadata[];
-  mostRecentGameId: string | null;
 }
 
 const STORAGE_KEY = 'vibe_game_stats_v1';
@@ -26,8 +25,9 @@ const GameStatsContext = createContext<GameStatsContextType | undefined>(undefin
 export const GameStatsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [stats, setStats] = useState<AllGameStats>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : {};
+      const saved = readSaved(STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     } catch {
       return {};
     }
@@ -82,58 +82,6 @@ export const GameStatsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return stats[gameId] || defaultStats;
   };
 
-  // Find the single most recently played game across all games
-  const mostRecentGameId = React.useMemo(() => {
-    let latestId: string | null = null;
-    let latestTime = 0;
-
-    Object.entries(stats).forEach(([id, gameStat]) => {
-      if (gameStat.lastPlayed && gameStat.lastPlayed > latestTime) {
-        latestTime = gameStat.lastPlayed;
-        latestId = id;
-      }
-    });
-
-    return latestId;
-  }, [stats]);
-
-  // Vibe Games Custom Sorting Algorithm:
-  // Card 1: The most recently played game.
-  // Card 2+: The games played the most (playCount descending), followed by remaining unplayed games.
-  const sortGames = (games: GameMetadata[]): GameMetadata[] => {
-    if (games.length === 0) return [];
-
-    // Identify if the most recent game is present in this filtered list
-    const mostRecentInList = games.find((g) => g.id === mostRecentGameId && (stats[g.id]?.playCount ?? 0) > 0);
-
-    const remainingGames = games.filter((g) => g.id !== mostRecentInList?.id);
-
-    // Sort remaining games by play count descending, then by rating or default index
-    remainingGames.sort((a, b) => {
-      const aPlays = stats[a.id]?.playCount || 0;
-      const bPlays = stats[b.id]?.playCount || 0;
-
-      if (bPlays !== aPlays) {
-        return bPlays - aPlays;
-      }
-
-      // Tie breaker: Favorites first, then rating
-      const aFav = stats[a.id]?.isFavorite ? 1 : 0;
-      const bFav = stats[b.id]?.isFavorite ? 1 : 0;
-      if (bFav !== aFav) {
-        return bFav - aFav;
-      }
-
-      return b.rating - a.rating;
-    });
-
-    if (mostRecentInList) {
-      return [mostRecentInList, ...remainingGames];
-    }
-
-    return remainingGames;
-  };
-
   return (
     <GameStatsContext.Provider
       value={{
@@ -142,8 +90,6 @@ export const GameStatsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         updateHighScore,
         toggleFavorite,
         getGameStats,
-        sortGames,
-        mostRecentGameId,
       }}
     >
       {children}

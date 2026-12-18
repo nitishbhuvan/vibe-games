@@ -258,14 +258,6 @@ button {
   transform: scale(0.98);
 }
 
-/* Reserve the 16:10 thumbnail and body while distant cards skip layout. */
-@media (max-width: 610px) {
-  .game-card-hover {
-    content-visibility: auto;
-    contain-intrinsic-block-size: auto calc(58vw + 15rem);
-  }
-}
-
 .category-sidebar {
   transition: transform var(--transition-spring);
 }
@@ -367,3 +359,98 @@ button {
   }
 }
 
+
+.library {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(16px, 2vw, 24px);
+}
+.play-again h2, .recent-games, .recent-games a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.play-again h2 { font-size: 1.15rem; margin-bottom: 10px; }
+.play-again h2 svg, .recent-games svg { color: var(--accent-primary); flex: none; }
+.recent-games { overflow-x: auto; padding: 3px; margin: -3px; }
+.recent-games a {
+  flex: 0 0 auto;
+  max-width: min(100%, 380px);
+  min-height: 56px;
+  padding: 8px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-highlight);
+  border-radius: var(--radius-md);
+}
+.recent-games a:hover { background: var(--accent-tag-bg); }
+.recent-games strong { font-size: 0.95rem; line-height: 1.25; }
+.recent-games span { font-size: 1.45rem; }
+.library a:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -3px; }
+.game-stage:fullscreen > * { flex-shrink: 0; }
+@media (max-width: 390px) {
+  header a[aria-label="Contribute on GitHub"] { display: none !important; }
+}
+
+/* Share a grid cell with the canvas, allowing menus to determine the minimum height. */
+.arcade-menu { overflow-wrap: anywhere; }
+.arcade-menu button { min-height: 44px; }
+.arcade-menu > div, .arcade-menu > p { max-width: 100%; }
+.race-pads { width: 100%; max-width: 880px; display: flex; gap: 12px; flex-wrap: wrap; }
+.race-pads > div { flex: 1 1 340px; min-width: 0; }
+.race-pads strong { display: block; font-size: .875rem; margin-bottom: 4px; }
+.race-pad { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.race-pad button { min-height: 52px; font-size: .875rem; min-width: 44px; }
+.race-pad button:last-child { background: var(--accent-primary); color: var(--text-inverse); }
+@media (max-width: 580px) {
+  .pong-controls span { display: none; }
+  .arcade-menu { padding: 16px 10px !important; gap: 12px !important; }
+  .arcade-menu h2 { font-size: 1.5rem !important; }
+  .arcade-menu button { padding-inline: 12px !important; }
+}
+
+@media (max-width: 580px) {
+  .pong-score { padding: 4px 10px !important; }
+  .pong-score > div:nth-child(2) { display: none !important; }
+  .race-score { flex-wrap: wrap; gap: 4px; padding: 6px 10px !important; font-size: .875rem; }
+  .race-score > div { flex: 1 0 auto; justify-content: space-between; }
+  .race-score > div:first-child { flex-grow: 0; }
+}
+@media (min-width: 1024px) {
+  .library .no-scrollbar { flex-wrap: wrap; }
+  .library .no-scrollbar button { padding-inline: 11px !important; }
+}
+
+.game-search {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-card);
+  width: min(380px, 94vw);
+  max-height: 50dvh;
+  overflow-y: auto;
+  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-md);
+}
+.game-search > * { display: block; padding: 12px 16px; }
+.game-search a:hover, .game-search a:focus-visible { background: var(--accent-tag-bg); }
+
+/* Keep the board and simultaneous controls together on short, wide phones. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .game-stage:has(.race-pads, .ronin-controls, .pong-controls) { padding-block: 4px !important; }
+  .race-game:has(.race-pads), .pong-game:has(.pong-controls) { gap: 4px !important; }
+  .race-game:has(.race-pads) .race-score, .pong-game:has(.pong-controls) .pong-score {
+    padding: 0 8px !important;
+    max-height: 44px;
+  }
+  .race-game:has(.race-pads) .arcade-frame, .pong-game:has(.pong-controls) .arcade-frame {
+    max-width: calc((100dvh - 150px) * 1.46) !important;
+  }
+  .race-pads { flex-wrap: nowrap; }
+  .race-score { gap: 12px; }
+  .race-pads strong { margin: 0; }
+  .ronin-frame[data-state="playing"] { max-width: calc((100dvh - 166px) * 1.77); }
+  .ronin-frame[data-state="playing"] ~ .ronin-settings { display: none !important; }
+  .ronin-controls p { display: none; }
+  .ronin-controls { gap: 0; }
+}

@@ -1,3 +1,4 @@
+import { readSaved } from '../../utils/storage';
 import React, { useState, useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import type { GameComponentProps } from '../types';
@@ -42,7 +43,7 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
   // Load saved state from LocalStorage
   const [beans, setBeans] = useState<number>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = readSaved(STORAGE_KEY);
       if (saved) {
         const parsed: SaveData = JSON.parse(saved);
         return typeof parsed.beans === 'number' ? parsed.beans : 0;
@@ -55,7 +56,7 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
 
   const [upgrades, setUpgrades] = useState<Upgrade[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const saved = readSaved(STORAGE_KEY);
       if (saved) {
         const parsed: SaveData = JSON.parse(saved);
         if (parsed.upgrades && Array.isArray(parsed.upgrades)) {
@@ -93,7 +94,7 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
     upgrades: upgrades.map(({ id, count, cost }) => ({ id, count, cost })),
     lastSaved: Date.now(),
   }), [beans, upgrades]);
-  useBatchedSave(STORAGE_KEY, saveData);
+  const saved = useBatchedSave(STORAGE_KEY, saveData);
 
   const score = Math.floor(beans);
   useEffect(() => {
@@ -110,10 +111,10 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
     return () => clearInterval(interval);
   }, [totalBps]);
 
-  const handleMugClick = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleMugClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = e.type === 'click' ? rect.width / 2 : e.clientX - rect.left;
+    const y = e.type === 'click' ? rect.height / 2 : e.clientY - rect.top;
 
     // Increment combo
     setCombo((prev) => Math.min(prev + 0.1, 5));
@@ -162,7 +163,6 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
 
   const resetProgress = () => {
     if (window.confirm('Are you sure you want to reset your Coffee Clicker empire to start fresh?')) {
-      localStorage.removeItem(STORAGE_KEY);
       setBeans(0);
       setUpgrades(INITIAL_UPGRADES);
       sounds.playPop();
@@ -186,7 +186,7 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>💾 Auto-Saved to Device:</span>
+          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{saved === false ? 'Session only' : saved ? 'Saved on device' : 'Auto-save'}</span>
           <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-primary)' }}>
             {Math.floor(beans).toLocaleString()} Beans • {upgrades.reduce((a, b) => a + b.count, 0)} Items Owned
           </span>
@@ -266,8 +266,11 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
           </div>
 
           {/* Giant Clickable Mug (Rapid pointerdown for mobile) */}
-          <div
-            onPointerDown={handleMugClick}
+          <button
+            type="button"
+            aria-label="Roast coffee beans"
+            onPointerDown={event => { if (event.button === 0) handleMugClick(event); }}
+            onClick={event => { if (event.detail === 0) handleMugClick(event); }}
             style={{
               width: 'clamp(150px, 40vw, 200px)',
               height: 'clamp(150px, 40vw, 200px)',
@@ -307,7 +310,7 @@ const VibeClickerGame: React.FC<GameComponentProps> = ({ onScoreUpdate, isMuted 
                 {ft.text}
               </span>
             ))}
-          </div>
+          </button>
 
           <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: 'auto' }}>
             Tap rapidly with multiple fingers to build your brew combo multiplier!

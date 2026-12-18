@@ -1,3 +1,8 @@
+import { usePlayViewport } from '../../utils/usePlayViewport';
+import { GameKey } from '../../components/GameKey';
+import { ArrowDown, ArrowLeft, ArrowRight, Pause } from 'lucide-react';
+import './controls.css';
+import { ignoreShortcut } from '../../utils/keyboard';
 // ============================================================================
 // index.tsx - Ronin's Gambit: Twilight Blade (浪人の奇策)
 // Story-Based 2D Samurai Action-Platformer / Metroidvania
@@ -73,6 +78,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
   // Game & Story States
   const [gameState, setGameState] = useState<'title' | 'playing' | 'dialogue' | 'paused' | 'ability_popup' | 'gameover' | 'victory'>('title');
+  usePlayViewport(canvasRef, gameState === 'playing');
   const [currentChapterIndex, setCurrentChapterIndex] = useState<number>(0);
   const [dialogueQueue, setDialogueQueue] = useState<DialogueLine[]>([]);
   const [dialogueIndex, setDialogueIndex] = useState<number>(0);
@@ -97,6 +103,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
   const [isTetherOut, setIsTetherOut] = useState<boolean>(false);
 
   const keysRef = useRef<{ [key: string]: boolean }>({});
+  const setKey = (code: string, pressed: boolean) => { keysRef.current[code] = pressed; };
   const gameEngineRef = useRef<RoninGameEngine | null>(null);
   const dialogueTimer = useRef<number | undefined>(undefined);
 
@@ -105,14 +112,19 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
     roninAudio.setMuted(!!isMuted);
   }, [isMuted]);
 
+  const inChapter = gameState === 'playing' || gameState === 'paused';
+  // Pause and tutorial changes must not reconstruct the world or reset the player.
+  const frameState = React.useEffectEvent(() => ({ paused: gameState === 'paused', tutorialIndex, isTutorialActive }));
+
   // Keyboard inputs
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e) || !inChapter) return;
       keysRef.current[e.code] = true;
       keysRef.current[e.key.toLowerCase()] = true;
 
       // Pause toggle on ESC or P
-      if ((e.code === 'Escape' || e.code === 'KeyP') && (gameState === 'playing' || gameState === 'paused')) {
+      if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
         setGameState((prev) => (prev === 'playing' ? 'paused' : 'playing'));
         return;
       }
@@ -127,13 +139,17 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
       keysRef.current[e.key.toLowerCase()] = false;
     };
 
+    const clearKeys = () => { keysRef.current = {}; };
+    window.addEventListener('blur', clearKeys);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     return () => {
+      clearKeys();
+      window.removeEventListener('blur', clearKeys);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [gameState]);
+  }, [inChapter, gameState]);
 
   // Start Chapter Dialogue sequence
   const startDialogue = useCallback((lines: DialogueLine[], onCompleteState: 'playing' | 'ability_popup' = 'playing') => {
@@ -200,6 +216,11 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
   const handleStartGame = useCallback(() => {
     roninAudio.init();
     setCurrentChapterIndex(0);
+    setPlayerHp(100);
+    setPlayerKi(100);
+    setPlayerGourds(3);
+    setIsTetherOut(false);
+    setAbilities(PEER_ABILITIES);
     setScore(0);
     setIsTutorialActive(true);
     setTutorialIndex(0);
@@ -211,7 +232,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
     const chapter = CHAPTERS[currentChapterIndex] || CHAPTERS[0];
     // Fetch the next arena during dialogue, before combat resumes.
     const bgImg = chapter.realm === 'physical' ? sprites.bgPhysical : sprites.bgShadow;
-    if (gameState !== 'playing') return;
+    if (!inChapter) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -325,6 +346,11 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
     const loop = (timestamp: number) => {
       const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
       lastTime = timestamp;
+      const { paused, tutorialIndex, isTutorialActive } = frameState();
+      if (paused) {
+        animId = requestAnimationFrame(loop);
+        return;
+      }
 
       if (engine.hitStopFrames > 0) {
         engine.hitStopFrames--;
@@ -778,7 +804,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
         });
 
         // Chapter Victory Condition: All enemies defeated
-        if (activeEnemyCount === 0 && gameState === 'playing') {
+        if (activeEnemyCount === 0) {
           const currentChapter = CHAPTERS[currentChapterIndex];
           if (currentChapter.unlockedAbilityId) {
             setAbilities((prev) => ({
@@ -930,7 +956,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
       cancelAnimationFrame(animId);
       roninAudio.stopAll();
     };
-  }, [gameState, currentChapterIndex, onGameOver, onScoreUpdate, isTutorialActive, tutorialIndex, abilities, startDialogue]);
+  }, [inChapter, currentChapterIndex, onGameOver, onScoreUpdate, abilities, startDialogue]);
 
   return (
     <div
@@ -947,11 +973,12 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
       }}
     >
       {/* Canvas Viewport */}
-      <div
+      <div className="ronin-frame" data-state={gameState}
         style={{
           position: 'relative',
           width: '100%',
-          aspectRatio: '16/9',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr)',
           borderRadius: '12px',
           overflow: 'hidden',
           backgroundColor: '#0c0714',
@@ -965,7 +992,9 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
           height={576}
           style={{
             width: '100%',
-            height: '100%',
+            height: 'auto',
+            alignSelf: 'center',
+            gridArea: '1 / 1',
             display: 'block',
             imageRendering: 'pixelated',
           }}
@@ -985,7 +1014,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
         {/* In-Game HUD (During Play) */}
         {gameState === 'playing' && (
-          <div
+          <div className="ronin-hud"
             style={{
               position: 'absolute',
               top: 14,
@@ -1071,7 +1100,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
         {/* Initial Interactive Tutorial Banner */}
         {gameState === 'playing' && isTutorialActive && tutorialIndex < tutorialSteps.length && (
-          <div
+          <div className="ronin-guide"
             style={{
               position: 'absolute',
               bottom: 24,
@@ -1103,11 +1132,19 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
         {/* Cinematic Dialogue Modal */}
         {gameState === 'dialogue' && dialogueQueue[dialogueIndex] && (
-          <div
+          <div className="ronin-panel"
+            role="button"
+            tabIndex={0}
+            onKeyDown={event => {
+              if (event.key === ' ' || event.key === 'Enter') {
+                event.preventDefault();
+                handleAdvanceDialogue();
+              }
+            }}
             onClick={handleAdvanceDialogue}
             style={{
-              position: 'absolute',
-              inset: 0,
+              position: 'relative',
+              gridArea: '1 / 1',
               background: 'rgba(5, 3, 10, 0.75)',
               display: 'flex',
               alignItems: 'flex-end',
@@ -1167,7 +1204,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
                   </p>
                 </div>
                 <div style={{ alignSelf: 'flex-end', fontSize: '0.75rem', color: '#94a3b8' }}>
-                  Click / Space to continue ▶
+                  Tap to continue ▶
                 </div>
               </div>
             </div>
@@ -1176,10 +1213,10 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
         {/* Ability Unlock Tutorial Modal */}
         {gameState === 'ability_popup' && activeAbilityPopup && (
-          <div
+          <div className="ronin-panel"
             style={{
-              position: 'absolute',
-              inset: 0,
+              position: 'relative',
+              gridArea: '1 / 1',
               background: 'rgba(5, 3, 10, 0.85)',
               display: 'flex',
               alignItems: 'center',
@@ -1246,10 +1283,10 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
         {/* Pause Menu Modal (ESC / P) */}
         {gameState === 'paused' && (
-          <div
+          <div className="ronin-panel"
             style={{
-              position: 'absolute',
-              inset: 0,
+              position: 'relative',
+              gridArea: '1 / 1',
               background: 'rgba(8, 5, 16, 0.9)',
               display: 'flex',
               flexDirection: 'column',
@@ -1280,7 +1317,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
                 <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#38bdf8', marginBottom: '8px' }}>
                   PEER ABILITIES &amp; TECHNIQUES
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', gap: '8px' }}>
                   {Object.values(abilities).map((ab) => (
                     <div
                       key={ab.id}
@@ -1309,7 +1346,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
               </div>
 
               {/* Action Buttons */}
-              <div style={{ display: 'flex', justifyContent: 'center', gap: '14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', flexWrap: 'wrap' }}>
                 <button
                   onClick={() => setGameState('playing')}
                   style={{
@@ -1347,10 +1384,10 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
         {/* Title Screen Overlay */}
         {gameState === 'title' && (
-          <div
+          <div className="ronin-panel"
             style={{
-              position: 'absolute',
-              inset: 0,
+              position: 'relative',
+              gridArea: '1 / 1',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -1402,10 +1439,10 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
         {/* Game Over Screen */}
         {gameState === 'gameover' && (
-          <div
+          <div className="ronin-panel"
             style={{
-              position: 'absolute',
-              inset: 0,
+              position: 'relative',
+              gridArea: '1 / 1',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -1444,10 +1481,10 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
 
         {/* Victory Screen */}
         {gameState === 'victory' && (
-          <div
+          <div className="ronin-panel"
             style={{
-              position: 'absolute',
-              inset: 0,
+              position: 'relative',
+              gridArea: '1 / 1',
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
@@ -1485,8 +1522,38 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
         )}
       </div>
 
+      {gameState === 'playing' && (
+        <div className="ronin-controls">
+          <div className="ronin-status">
+            <span>HP {playerHp} · Ki {playerKi} · Gourds {playerGourds}</span>
+            <button type="button" onClick={() => setGameState('paused')} aria-label="Pause game">
+              <Pause size={18} /> Pause
+            </button>
+          </div>
+          <div className="ronin-pad" role="group" aria-label="Samurai controls">
+            <GameKey onChange={setKey} code="ArrowLeft" label="Move left"><ArrowLeft /></GameKey>
+            <GameKey onChange={setKey} code="ArrowRight" label="Move right"><ArrowRight /></GameKey>
+            <GameKey onChange={setKey} code="ArrowDown" label="Drop down"><ArrowDown /></GameKey>
+            <GameKey onChange={setKey} code="Space" label="Jump" />
+            <GameKey onChange={setKey} code="KeyJ" label="Attack" />
+            <GameKey onChange={setKey} code="ShiftLeft" label="Roll" />
+            <GameKey onChange={setKey} code="KeyL" label="Parry" />
+            <GameKey onChange={setKey} code="KeyH" label="Heal" />
+            <GameKey onChange={setKey} code="KeyQ" label="Throw" />
+            <GameKey onChange={setKey} code="KeyE" label="Warp" />
+          </div>
+          <p>{isTutorialActive ? [
+            'Hold left or right to move.',
+            'Tap Jump twice for a double jump.',
+            'Hold Attack for a three-hit combo.',
+            'Throw your katana, then tap Warp to follow it.',
+            'Tap Parry to block or Roll to dodge.',
+          ][tutorialIndex] : CHAPTERS[currentChapterIndex]?.objective}</p>
+        </div>
+      )}
+
       {/* Control Quick Toggles */}
-      <div
+      <div className="ronin-settings"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -1503,7 +1570,7 @@ const RoninTwilightGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUp
             borderRadius: '6px',
             border: '1px solid var(--border-main)',
             background: enableCrt ? 'var(--accent-primary)' : 'var(--bg-card)',
-            color: enableCrt ? '#fff' : 'var(--text-secondary)',
+            color: enableCrt ? 'var(--text-inverse)' : 'var(--text-secondary)',
             fontSize: '0.85rem',
             fontWeight: 700,
             cursor: 'pointer',

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import { getGameById, ALL_GAMES } from '../games/registry';
 import type { GameMetadata } from '../games/types';
 import { useGameStats } from '../context/GameStatsContext';
@@ -51,9 +51,10 @@ export const GamePlayerPage: React.FC = () => {
   const game = getGameById(id || '');
   const { recordPlay, updateHighScore, getGameStats } = useGameStats();
 
-  // Record play session immediately on mounting this game
+  const lastVisit = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (game) {
+    if (game && lastVisit.current !== game.id) {
+      lastVisit.current = game.id;
       recordPlay(game.id);
     }
   }, [game, recordPlay]);
@@ -79,6 +80,7 @@ const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }
   handleScoreUpdate: (score: number) => void;
 }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const gameContainerRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -164,7 +166,7 @@ const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <button
-            onClick={() => navigate('/')}
+            onClick={() => state?.libraryDepth ? navigate(-state.libraryDepth) : navigate('/', { replace: true })}
             aria-label="Back to all games"
             style={{
               display: 'inline-flex',
@@ -189,7 +191,7 @@ const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontSize: 'clamp(1.4rem, 4vw, 1.8rem)' }}>{game.thumbnail}</span>
             <div>
-              <h1 style={{ fontSize: 'clamp(1.1rem, 3.5vw, 1.4rem)', color: 'var(--text-primary)', lineHeight: 1.2 }}>
+              <h1 tabIndex={-1} style={{ fontSize: 'clamp(1.1rem, 3.5vw, 1.4rem)', color: 'var(--text-primary)', lineHeight: 1.2 }}>
                 {game.title}
               </h1>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--text-muted)', flexWrap: 'wrap' }}>
@@ -199,7 +201,7 @@ const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }
                 </span>
                 <span>•</span>
                 <span style={{ color: 'var(--accent-primary)', fontWeight: 600 }}>
-                  <Flame size={11} style={{ display: 'inline', verticalAlign: 'middle' }} /> {playCount} plays
+                  <Flame size={11} style={{ display: 'inline', verticalAlign: 'middle' }} /> {playCount} {playCount === 1 ? 'play' : 'plays'}
                 </span>
               </div>
             </div>
@@ -277,7 +279,7 @@ const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }
               height: '42px',
               borderRadius: 'var(--radius-md)',
               background: 'var(--accent-primary)',
-              color: '#ffffff',
+              color: 'var(--text-inverse)',
               fontWeight: 700,
               fontSize: '0.85rem',
               boxShadow: 'var(--shadow-sm)',
@@ -292,18 +294,19 @@ const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }
       {/* Main Game Stage Container */}
       <div
         ref={gameContainerRef}
+        className="game-stage"
         style={{
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          justifyContent: 'center',
+          justifyContent: 'safe center',
           background: 'var(--bg-subtle)',
           borderRadius: 'var(--radius-lg)',
           border: '2px solid var(--border-highlight)',
           padding: 'clamp(10px, 2.5vw, 24px)',
           boxShadow: 'var(--shadow-lg), 0 0 25px var(--accent-glow)',
           width: '100%',
-          overflow: 'hidden',
+          overflow: isFullscreen ? 'auto' : 'hidden',
         }}
       >
         <GameBoundary key={game.id}>

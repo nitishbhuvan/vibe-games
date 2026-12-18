@@ -1,5 +1,5 @@
 import { deepSignal } from './deep-signal/metadata';
-import type { GameMetadata } from './types';
+import type { GameCategory, GameMetadata } from './types';
 import { turboDriftMetadata } from './turbo-drift/metadata';
 import { coffee2048Metadata } from './coffee-2048/metadata';
 import { neonSnakeMetadata } from './neon-snake-io/metadata';
@@ -25,3 +25,12 @@ export const ALL_GAMES: GameMetadata[] = [
 export const getGameById = (id: string): GameMetadata | undefined => {
   return ALL_GAMES.find((g) => g.id.toLowerCase() === id.toLowerCase());
 };
+
+export function findGames(query: string, category: GameCategory = 'all') {
+  const term = query.trim().toLowerCase();
+  return ALL_GAMES.filter(game =>
+    (category === 'all' || game.categories.includes(category)) &&
+    [game.title, game.description, game.tagline, ...game.categories]
+      .some(field => field.toLowerCase().includes(term))
+  );
+}

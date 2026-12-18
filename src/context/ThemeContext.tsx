@@ -1,3 +1,4 @@
+import { readSaved, writeSaved } from '../utils/storage';
 import React, { createContext, useContext, useEffect, useLayoutEffect, useState } from 'react';
 
 type Theme = 'light' | 'dark';
@@ -14,7 +15,7 @@ const STORAGE_KEY = 'vibe_theme';
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setThemeState] = useState<Theme>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = readSaved(STORAGE_KEY);
     if (saved === 'light' || saved === 'dark') {
       return saved;
     }
@@ -30,7 +31,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, theme);
+    writeSaved(STORAGE_KEY, theme);
   }, [theme]);
 
   const toggleTheme = () => {

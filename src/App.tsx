@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { HashRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Link, useLocation, useNavigationType } from 'react-router-dom';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import { GameStatsProvider } from './context/GameStatsContext';
 import { Header } from './components/Header';
@@ -73,6 +73,33 @@ const MobileBottomNav: React.FC<{
 };
 
 const AppContent: React.FC = () => {
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const isHome = location.pathname === '/';
+  const returnPoints = React.useRef(new Map<string, { id: string; top: number; atTop: boolean }>());
+
+  React.useLayoutEffect(() => {
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    return () => { history.scrollRestoration = previous; };
+  }, []);
+
+  React.useLayoutEffect(() => {
+    const point = isHome && navigationType === 'POP' && returnPoints.current.get(location.key);
+    const link = point && document.getElementById(point.id);
+    if (point && link) {
+      const strip = link.closest('.recent-games');
+      if (strip) strip.scrollLeft = link.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+      // Anchor by link so the new Play again row cannot shift the returning player.
+      link.focus({ preventScroll: true });
+      if (point.atTop) window.scrollTo(0, 0);
+      else window.scrollBy(0, link.getBoundingClientRect().top - point.top);
+    } else {
+      window.scrollTo(0, 0);
+      if (!isHome) document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+    }
+  }, [location.key, navigationType, isHome]);
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<GameCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -88,10 +115,15 @@ const AppContent: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100dvh' }}>
       {/* Top Header */}
       <Header
+        key={location.key}
+        inGame={!isHome}
         sidebarOpen={sidebarOpen}
         onToggleSidebar={toggleSidebar}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={query => {
+          setSearchQuery(query);
+          window.scrollTo(0, 0);
+        }}
       />
 
       {/* Collapsible Categories Sidebar */}
@@ -104,6 +136,16 @@ const AppContent: React.FC = () => {
 
       {/* Main Content Area */}
       <main
+        onClickCapture={event => {
+          if (!isHome || !(event.target instanceof Element)) return;
+          const link = event.target.closest('a[id]');
+          if (!link) return;
+          returnPoints.current.set(location.key, {
+            id: link.id,
+            top: link.getBoundingClientRect().top,
+            atTop: window.scrollY === 0,
+          });
+        }}
         style={{
           flex: 1,
           padding: 'clamp(14px, 3vw, 28px) clamp(12px, 3vw, 24px) clamp(60px, 10vw, 80px) clamp(12px, 3vw, 24px)',
@@ -130,7 +172,7 @@ const AppContent: React.FC = () => {
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <MobileBottomNav onToggleSidebar={toggleSidebar} />
+      {isHome && <MobileBottomNav onToggleSidebar={toggleSidebar} />}
 
       {/* Global Footer */}
       <footer

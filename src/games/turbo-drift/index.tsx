@@ -1,3 +1,7 @@
+import { usePlayViewport } from '../../utils/usePlayViewport';
+import { GameKey } from '../../components/GameKey';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ignoreShortcut } from '../../utils/keyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import type { GameComponentProps } from '../types';
 import { sounds } from '../../utils/audio';
@@ -34,12 +38,14 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [mode, setMode] = useState<'1P' | '2P'>('1P');
   const [gameState, setGameState] = useState<'menu' | 'playing' | 'gameover'>('menu');
+  usePlayViewport(canvasRef, gameState === 'playing');
   const [winner, setWinner] = useState<string | null>(null);
   const [p1Lap, setP1Lap] = useState<number>(0);
   const [p2Lap, setP2Lap] = useState<number>(0);
   const [score, setScore] = useState<number>(0);
 
   const keysRef = useRef<{ [key: string]: boolean }>({});
+  const setKey = (code: string, pressed: boolean) => { keysRef.current[code] = pressed; };
   const particlesRef = useRef<Particle[]>([]);
   const nitroPicksRef = useRef<{ x: number; y: number; active: boolean; respawn: number }[]>([]);
 
@@ -49,6 +55,7 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e)) return;
       keysRef.current[e.key.toLowerCase()] = true;
       keysRef.current[e.key] = true;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
@@ -61,15 +68,19 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
       keysRef.current[e.key] = false;
     };
 
+    const clearKeys = () => { keysRef.current = {}; };
+    window.addEventListener('blur', clearKeys);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     return () => {
+      window.removeEventListener('blur', clearKeys);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
   }, []);
 
   const startGame = (selectedMode: '1P' | '2P') => {
+    keysRef.current = {};
     setMode(selectedMode);
     setGameState('playing');
     setWinner(null);
@@ -150,10 +161,10 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
 
       // 1. Physics update for Car 1
       const keys = keysRef.current;
-      const p1Accel = keys['w'] || keys['W'];
-      const p1Brake = keys['s'] || keys['S'];
-      const p1Left = keys['a'] || keys['A'];
-      const p1Right = keys['d'] || keys['D'];
+      const p1Accel = keys['w'] || (mode === '1P' && keys['ArrowUp']);
+      const p1Brake = keys['s'] || (mode === '1P' && keys['ArrowDown']);
+      const p1Left = keys['a'] || (mode === '1P' && keys['ArrowLeft']);
+      const p1Right = keys['d'] || (mode === '1P' && keys['ArrowRight']);
       const p1Handbrake = keys[' '];
 
       updateCar(car1, p1Accel, p1Brake, p1Left, p1Right, p1Handbrake, dt);
@@ -437,11 +448,11 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', gap: '16px' }}>
+    <div className="race-game" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%', gap: '16px' }}>
       {/* HUD & Scoreboard */}
-      <div
+      <div className="race-score"
         style={{
-          display: 'flex',
+          display: gameState === 'menu' ? 'none' : 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           width: '100%',
@@ -477,9 +488,11 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
       </div>
 
       {/* Main Canvas Frame */}
-      <div
+      <div className="arcade-frame"
         style={{
           position: 'relative',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr)',
           borderRadius: 'var(--radius-md)',
           overflow: 'hidden',
           boxShadow: 'var(--shadow-lg)',
@@ -495,6 +508,8 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
           style={{
             display: 'block',
             width: '100%',
+            gridArea: '1 / 1',
+            alignSelf: 'center',
             height: 'auto',
             aspectRatio: '880/600',
             touchAction: 'none',
@@ -503,10 +518,10 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
 
         {/* Menu Overlay */}
         {gameState === 'menu' && (
-          <div
+          <div className="arcade-menu"
             style={{
-              position: 'absolute',
-              inset: 0,
+              gridArea: '1 / 1',
+              position: 'relative',
               background: 'rgba(20, 13, 9, 0.9)',
               backdropFilter: 'blur(8px)',
               display: 'flex',
@@ -533,7 +548,7 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
                   padding: '10px 24px',
                   borderRadius: 'var(--radius-md)',
                   background: 'var(--accent-primary)',
-                  color: '#ffffff',
+                  color: 'var(--text-inverse)',
                   fontWeight: 700,
                   fontSize: '1rem',
                   boxShadow: 'var(--shadow-glow)',
@@ -562,10 +577,10 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
 
         {/* GameOver Overlay */}
         {gameState === 'gameover' && (
-          <div
+          <div className="arcade-menu"
             style={{
-              position: 'absolute',
-              inset: 0,
+              gridArea: '1 / 1',
+              position: 'relative',
               background: 'rgba(20, 13, 9, 0.92)',
               backdropFilter: 'blur(8px)',
               display: 'flex',
@@ -586,7 +601,7 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
                 padding: '10px 28px',
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--accent-primary)',
-                color: '#fff',
+                color: 'var(--text-inverse)',
                 fontWeight: 700,
                 fontSize: '1rem',
                 boxShadow: 'var(--shadow-glow)',
@@ -598,137 +613,23 @@ const TurboDriftGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
         )}
       </div>
 
-      {/* Mobile Racing Gamepad Controller */}
       {gameState === 'playing' && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            width: '100%',
-            maxWidth: '880px',
-            padding: '4px 8px',
-            gap: '10px',
-            flexWrap: 'wrap',
-          }}
-        >
-          {/* Left Thumb: Steering */}
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              onPointerDown={() => {
-                keysRef.current['ArrowLeft'] = true;
-                keysRef.current['a'] = true;
-              }}
-              onPointerUp={() => {
-                keysRef.current['ArrowLeft'] = false;
-                keysRef.current['a'] = false;
-              }}
-              onPointerLeave={() => {
-                keysRef.current['ArrowLeft'] = false;
-                keysRef.current['a'] = false;
-              }}
-              aria-label="Steer Left"
-              className="virtual-btn"
-              style={{ width: '56px', height: '54px', fontSize: '1.25rem' }}
-            >
-              ◀
-            </button>
-            <button
-              onPointerDown={() => {
-                keysRef.current['ArrowRight'] = true;
-                keysRef.current['d'] = true;
-              }}
-              onPointerUp={() => {
-                keysRef.current['ArrowRight'] = false;
-                keysRef.current['d'] = false;
-              }}
-              onPointerLeave={() => {
-                keysRef.current['ArrowRight'] = false;
-                keysRef.current['d'] = false;
-              }}
-              aria-label="Steer Right"
-              className="virtual-btn"
-              style={{ width: '56px', height: '54px', fontSize: '1.25rem' }}
-            >
-              ▶
-            </button>
-          </div>
-
-          {/* Center: Handbrake Drift */}
-          <button
-            onPointerDown={() => (keysRef.current[' '] = true)}
-            onPointerUp={() => (keysRef.current[' '] = false)}
-            onPointerLeave={() => (keysRef.current[' '] = false)}
-            aria-label="Handbrake Drift"
-            className="virtual-btn"
-            style={{
-              padding: '0 18px',
-              height: '54px',
-              fontSize: '0.85rem',
-              fontWeight: 800,
-              background: 'rgba(231, 76, 60, 0.25)',
-              border: '2px solid #e74c3c',
-              color: '#ff7675',
-            }}
-          >
-            ⚡ DRIFT
-          </button>
-
-          {/* Right Thumb: Gas & Brake */}
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
-              onPointerDown={() => {
-                keysRef.current['ArrowDown'] = true;
-                keysRef.current['s'] = true;
-              }}
-              onPointerUp={() => {
-                keysRef.current['ArrowDown'] = false;
-                keysRef.current['s'] = false;
-              }}
-              onPointerLeave={() => {
-                keysRef.current['ArrowDown'] = false;
-                keysRef.current['s'] = false;
-              }}
-              aria-label="Brake or Reverse"
-              className="virtual-btn"
-              style={{
-                width: '56px',
-                height: '54px',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                color: '#e74c3c',
-              }}
-            >
-              BRAKE
-            </button>
-            <button
-              onPointerDown={() => {
-                keysRef.current['ArrowUp'] = true;
-                keysRef.current['w'] = true;
-              }}
-              onPointerUp={() => {
-                keysRef.current['ArrowUp'] = false;
-                keysRef.current['w'] = false;
-              }}
-              onPointerLeave={() => {
-                keysRef.current['ArrowUp'] = false;
-                keysRef.current['w'] = false;
-              }}
-              aria-label="Accelerate"
-              className="virtual-btn"
-              style={{
-                width: '64px',
-                height: '54px',
-                fontSize: '0.85rem',
-                fontWeight: 800,
-                background: 'var(--accent-primary)',
-                color: '#ffffff',
-                boxShadow: 'var(--shadow-glow)',
-              }}
-            >
-              GAS 🔥
-            </button>
-          </div>
+        <div className="race-pads">
+          {(['P1', 'P2'] as const).slice(0, mode === '2P' ? 2 : 1).map(player => {
+            const first = player === 'P1';
+            return (
+              <div key={player} role="group" aria-label={player + ' controls'}>
+                {mode === '2P' && <strong>{player}</strong>}
+                <div className="race-pad">
+                  <GameKey onChange={setKey} code={first ? 'a' : 'ArrowLeft'} label={player + ' steer left'}><ArrowLeft /></GameKey>
+                  <GameKey onChange={setKey} code={first ? 'd' : 'ArrowRight'} label={player + ' steer right'}><ArrowRight /></GameKey>
+                  <GameKey onChange={setKey} code={first ? ' ' : 'Shift'} label={player + ' drift'}>Drift</GameKey>
+                  <GameKey onChange={setKey} code={first ? 's' : 'ArrowDown'} label={player + ' brake'}>Brake</GameKey>
+                  <GameKey onChange={setKey} code={first ? 'w' : 'ArrowUp'} label={player + ' accelerate'}>Gas</GameKey>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

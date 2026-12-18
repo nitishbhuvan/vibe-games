@@ -1,3 +1,4 @@
+import { ignoreShortcut } from '../../utils/keyboard';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import confetti from 'canvas-confetti';
 import type { GameComponentProps } from '../types';
@@ -191,6 +192,7 @@ const Coffee2048Game: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdat
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e)) return;
       switch (e.key) {
         case 'ArrowLeft':
         case 'a':

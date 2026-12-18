@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { isSessionOnly, writeSaved } from './storage';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 const pending = new Set<() => void>();
 
@@ -9,6 +10,7 @@ export function flushPendingSaves() {
 
 // Checkpoint continuous gameplay without serializing on every frame or tap.
 export function useBatchedSave(key: string, snapshot: () => unknown) {
+  const [saved, setSaved] = useState<boolean | null>(() => isSessionOnly(key) ? false : null);
   const latest = useRef(snapshot);
   const timer = useRef<number | undefined>(undefined);
 
@@ -18,8 +20,9 @@ export function useBatchedSave(key: string, snapshot: () => unknown) {
     window.clearTimeout(timer.current);
     timer.current = undefined;
     try {
-      localStorage.setItem(key, JSON.stringify(latest.current()));
+      setSaved(writeSaved(key, JSON.stringify(latest.current())));
     } catch (error) {
+      setSaved(false);
       console.error('Failed to save', key, error);
     }
   }, [key]);
@@ -43,4 +46,6 @@ export function useBatchedSave(key: string, snapshot: () => unknown) {
       flush();
     };
   }, [flush]);
+
+  return saved;
 }

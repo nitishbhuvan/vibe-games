@@ -1,3 +1,4 @@
+import { ignoreShortcut } from '../../utils/keyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
 import type { GameComponentProps } from '../types';
@@ -225,6 +226,7 @@ const PythonMazeRunnerGame: React.FC<GameComponentProps> = ({ onGameOver, onScor
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e)) return;
       if (activeTab !== 'game') return;
       switch (e.key) {
         case 'ArrowUp':

@@ -1,3 +1,4 @@
+import { ignoreShortcut } from '../../utils/keyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import type { GameComponentProps } from '../types';
 import { sounds } from '../../utils/audio';
@@ -25,6 +26,7 @@ const RetroJumpGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e)) return;
       keysRef.current[e.key] = true;
       if (['ArrowLeft', 'ArrowRight', 'a', 'd', ' '].includes(e.key)) {
         e.preventDefault();

@@ -1,3 +1,4 @@
+import { ignoreShortcut } from '../../utils/keyboard';
 import React, { useEffect, useRef, useState } from 'react';
 import type { GameComponentProps } from '../types';
 import { sounds } from '../../utils/audio';
@@ -49,6 +50,7 @@ const NeonSnakeGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (ignoreShortcut(e)) return;
       keysRef.current[e.key] = true;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
         e.preventDefault();
@@ -452,6 +454,8 @@ const NeonSnakeGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate
       <div
         style={{
           position: 'relative',
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr)',
           borderRadius: 'var(--radius-md)',
           overflow: 'hidden',
           boxShadow: 'var(--shadow-lg)',
@@ -475,6 +479,8 @@ const NeonSnakeGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate
           style={{
             display: 'block',
             width: '100%',
+            gridArea: '1 / 1',
+            alignSelf: 'center',
             height: 'auto',
             aspectRatio: '880/560',
             cursor: 'crosshair',
@@ -559,10 +565,10 @@ const NeonSnakeGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate
 
         {/* Menu Overlay */}
         {gameState === 'menu' && (
-          <div
+          <div className="arcade-menu"
             style={{
-              position: 'absolute',
-              inset: 0,
+              gridArea: '1 / 1',
+              position: 'relative',
               background: 'rgba(20, 13, 9, 0.88)',
               backdropFilter: 'blur(8px)',
               display: 'flex',
@@ -587,7 +593,7 @@ const NeonSnakeGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate
                 padding: '14px 36px',
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--accent-primary)',
-                color: '#ffffff',
+                color: 'var(--text-inverse)',
                 fontWeight: 700,
                 fontSize: '1.15rem',
                 boxShadow: 'var(--shadow-glow)',
@@ -600,10 +606,10 @@ const NeonSnakeGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate
 
         {/* GameOver Overlay */}
         {gameState === 'gameover' && (
-          <div
+          <div className="arcade-menu"
             style={{
-              position: 'absolute',
-              inset: 0,
+              gridArea: '1 / 1',
+              position: 'relative',
               background: 'rgba(20, 13, 9, 0.9)',
               backdropFilter: 'blur(8px)',
               display: 'flex',
@@ -622,7 +628,7 @@ const NeonSnakeGame: React.FC<GameComponentProps> = ({ onGameOver, onScoreUpdate
                 padding: '12px 32px',
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--accent-primary)',
-                color: '#fff',
+                color: 'var(--text-inverse)',
                 fontWeight: 700,
                 fontSize: '1.1rem',
                 boxShadow: 'var(--shadow-glow)',
