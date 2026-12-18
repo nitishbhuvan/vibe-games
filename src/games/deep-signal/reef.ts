@@ -1,6 +1,7 @@
 ﻿import * as T from "three";
 import { MarchingCubes } from "three/examples/jsm/objects/MarchingCubes.js";
 export const V = T.Vector3;
+export const SEA_LEVEL = 76;
 export const nodes = [
   [0, 48, 62],
   [0, 43, 21],
@@ -51,8 +52,17 @@ export function water(p: T.Vector3) {
       d,
       edge.line.closestPointToPoint(p, true, scratch).distanceToSquared(p),
     );
-  let clearance = 11 - Math.sqrt(d);
-  for (const n of nodes) clearance = Math.max(clearance, 18 - n.distanceTo(p));
+  let clearance = 12.5 - Math.sqrt(d);
+  for (const n of nodes) clearance = Math.max(clearance, 20 - n.distanceTo(p));
+  // Open the roof over the first chamber. The same field drives collision,
+  // camera clearance and the marching-cubes rock surface.
+  if (p.y > nodes[0].y) {
+    const flare = T.MathUtils.smoothstep(p.y, nodes[0].y, SEA_LEVEL);
+    clearance = Math.max(
+      clearance,
+      18 + flare * 4 - Math.hypot(p.x, p.z - nodes[0].z),
+    );
+  }
   return (
     clearance +
     1.1 * Math.sin(p.x * 0.48) * Math.cos(p.z * 0.34) +
@@ -65,7 +75,7 @@ export function guide(p: T.Vector3) {
     p.distanceToSquared(a) < p.distanceToSquared(b) ? a : b,
   );
   let target = center;
-  if (p.distanceTo(center) < 9) {
+  if (p.distanceTo(center) < 10) {
     if (center !== pod) {
       let best = Infinity;
       for (const { a, b, line } of paths) {

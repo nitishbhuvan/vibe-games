@@ -1,5 +1,7 @@
 ﻿import * as T from "three";
-import { nodes, pod, V, water, guide } from "./reef";
+import { nodes, pod, V, water, guide, SEA_LEVEL } from "./reef";
+import { launchPoint } from "./surface";
+import { turbineWake } from "./wake";
 import { ocean } from "./art";
 import { vessel } from "./models";
 export type Mode = "hangar" | "dive" | "paused" | "rescued";
@@ -39,6 +41,19 @@ export function start(
   const impellers = subs.map((sub) =>
     sub.children.filter((obj) => obj.name === "rotor"),
   );
+  const wake = turbineWake(scene);
+  // A small world-space marker shows the actual elevation of the next opening.
+  // Depth testing hides it behind stone. The HUD still gives a bearing there.
+  const waypoint = new T.Mesh(
+    new T.RingGeometry(0.8, 1, 4),
+    new T.MeshBasicMaterial({
+      color: 0xffd483,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }),
+  );
+  scene.add(waypoint);
   const keys = new Set<string>();
   const state = {
     mode: "hangar" as Mode,
@@ -77,7 +92,7 @@ export function start(
     };
   }
   const sounds = new Map<OscillatorNode, { vol: GainNode; kind: string }>();
-  const p = nodes[0].clone(),
+  const p = launchPoint.clone(),
     forward = new V(),
     eye = new V();
   let yaw = 0,
@@ -89,8 +104,13 @@ export function start(
     last = performance.now(),
     dock = 0,
     lastUi = -1;
+  let launching = true;
+  let cruise = true;
   function reset() {
-    p.copy(nodes[0]);
+    launching = true;
+    cruise = true;
+    wake.clear();
+    p.copy(launchPoint);
     yaw = turn = speed = lift = trail = dock = state.look = state.pitch = 0;
     keys.clear();
   }
@@ -114,24 +134,28 @@ export function start(
       return;
     }
     time += dt;
+    waypoint.visible = false;
     const id = state.id,
       sub = subs[id];
     const held = (...codes: string[]) => Number(codes.some((c) => keys.has(c)));
     if (playing) {
       const smooth = 1 - Math.exp(-dt * 5);
+      const throttle = held("KeyW", "ArrowUp") - held("KeyS", "ArrowDown");
+      const vertical = held("KeyE", "Space") - held("KeyQ", "ShiftLeft");
+      // Steering takes over the throttle without stranding the pilot at the
+      // surface. The first vertical input overrides the automatic descent.
+      if (keys.size) cruise = false;
+      if (vertical || p.y <= nodes[0].y + 1.5) launching = false;
+      const descent = launching ? Math.min(6.2, (p.y - nodes[0].y) * 1.6) : 0;
       turn +=
         ((held("KeyA", "ArrowLeft") - held("KeyD", "ArrowRight")) *
           [1.55, 2, 1.32][id] -
           turn) *
         smooth;
       speed +=
-        ((held("KeyW", "ArrowUp") - held("KeyS", "ArrowDown")) *
-          [10, 9, 13][id] -
-          speed) *
+        ((cruise ? descent * 0.43 : throttle * [10, 9, 13][id]) - speed) *
         smooth;
-      lift +=
-        ((held("KeyE", "Space") - held("KeyQ", "ShiftLeft")) * 8 - lift) *
-        smooth;
+      lift += (vertical * 8 - descent - lift) * smooth;
       yaw += turn * dt;
       trail += (yaw - trail) * (1 - Math.exp(-dt * 6));
       forward.set(-Math.sin(yaw), 0, -Math.cos(yaw));
@@ -149,13 +173,22 @@ export function start(
         step.addScaledVector(normal, -Math.min(0, normal.dot(step)));
       }
       if (water(dest.copy(p).add(step)) >= 2.55) p.copy(dest);
+      p.y = Math.min(launchPoint.y, p.y);
+      // Leave room for both hulls while the docking countdown runs.
+      if (p.distanceToSquared(pod) < 4.1 ** 2)
+        p.sub(pod).setLength(4.1).add(pod);
       const { target, remaining } = guide(p);
+      waypoint.position.copy(target);
+      waypoint.visible = target !== nodes[0] && remaining > 9;
       const delta = target.clone().sub(p);
-      const angle = Math.atan2(delta.x, -delta.z) + yaw;
+      const angle =
+        Math.hypot(delta.x, delta.z) < 1.2
+          ? 0
+          : Math.atan2(delta.x, -delta.z) + yaw;
       dock = p.distanceTo(pod) < 5 ? dock + dt : 0;
       if (time - lastUi > 0.09) {
         report(
-          Math.round(168 - p.y),
+          Math.round(SEA_LEVEL - p.y),
           Math.round(remaining),
           Math.atan2(Math.sin(angle), Math.cos(angle)),
           delta.y,
@@ -212,7 +245,7 @@ export function start(
         camera.lookAt(camera.position.clone().add(eye));
       } else {
         const offset = eye.clone().multiplyScalar(-7);
-        offset.y += 2.3;
+        offset.y += 3.05;
         for (let i = 1; i <= 20; i++) {
           const q = p.clone().addScaledVector(offset, i / 20);
           if (water(q) < 1.6) break;
@@ -223,11 +256,19 @@ export function start(
           eye
             .multiplyScalar(5)
             .add(p)
-            .add(new V(0, 1.25, 0)),
+            .add(new V(0, 1.72, 0)),
         );
       }
     }
-    animate(time, p, forward);
+    if (waypoint.visible) {
+      waypoint.quaternion.copy(camera.quaternion);
+      waypoint.scale.setScalar(
+        waypoint.position.distanceTo(camera.position) * 0.017,
+      );
+      waypoint.material.opacity = 0.71 + 0.16 * Math.sin(time * 2);
+    }
+    wake.update(dt, speed, sub, impellers[id], renderer.domElement.height);
+    animate(time, p, forward, camera.position);
     renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(frame);

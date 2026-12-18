@@ -2,6 +2,8 @@
 import type { GameComponentProps } from "../types";
 import { start, type Mode } from "./engine";
 import { fleet } from "./models";
+import { guide } from "./reef";
+import { launchPoint } from "./surface";
 import { Cockpit } from "./Cockpit";
 import {
   ArrowUp,
@@ -18,6 +20,10 @@ import {
   Waves,
 } from "lucide-react";
 import "./style.css";
+function launchReadout() {
+  const { target, remaining } = guide(launchPoint);
+  return [0, Math.round(remaining), 0, target.y - launchPoint.y, 0];
+}
 export default function DeepSignal({
   isMuted,
   onGameOver,
@@ -29,7 +35,7 @@ export default function DeepSignal({
     [inside, view] = useState(false),
     [music, soundtrack] = useState(false),
     [sfx, pings] = useState(false);
-  const [[depth, range, angle, dy, dock], hud] = useState([120, 0, 0, 0, 0]);
+  const [[depth, range, angle, dy, dock], hud] = useState(launchReadout);
   const [error, fail] = useState(false);
   const complete = useRef(onGameOver);
   useEffect(() => {
@@ -284,6 +290,7 @@ export default function DeepSignal({
                 onClick={() => {
                   if (mode === "rescued") {
                     game.current?.reset();
+                    hud(launchReadout());
                     setMode("hangar");
                   } else setMode("dive");
                 }}

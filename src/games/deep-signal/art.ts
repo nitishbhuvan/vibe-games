@@ -1,5 +1,6 @@
 import * as T from "three";
-import { cavern, nodes, pod, V } from "./reef";
+import { cavern, nodes, pod, V, SEA_LEVEL } from "./reef";
+import { seaSurface } from "./surface";
 import { randomStream, reefLife } from "./flora";
 import { fauna } from "./wildlife";
 import { rescuePod } from "./models";
@@ -41,12 +42,12 @@ function plankton(scene: T.Scene, clock: { value: number }) {
   const dust = new T.Points(
     stars,
     new T.ShaderMaterial({
-      uniforms: { clock },
+      uniforms: { clock, sea: { value: SEA_LEVEL } },
       transparent: true,
       blending: T.AdditiveBlending,
       depthWrite: false,
       vertexShader: `
-      uniform float clock;
+      uniform float clock, sea;
       varying float spark;
       void main(){
         vec3 p=position;
@@ -55,6 +56,7 @@ function plankton(scene: T.Scene, clock: { value: number }) {
         p=mod(p-cameraPosition+24.,48.)-24.;
         vec4 view=modelViewMatrix*vec4(p+cameraPosition,1.);
         spark=(.48+.3*sin(clock+position.x))*(1.-smoothstep(11.,24.,length(p)))*smoothstep(.1,1.3,length(p));
+        spark*=smoothstep(0.,2.,sea-cameraPosition.y-p.y);
         gl_PointSize=clamp((32.+20.*sin(position.z)) / max(.1,-view.z),1.,8.);
         gl_Position=projectionMatrix*view;
       }`,
@@ -71,9 +73,13 @@ function plankton(scene: T.Scene, clock: { value: number }) {
 }
 
 // Cross-sections of scattered light through fractures in each chamber roof.
-function skylights(scene: T.Scene, clock: { value: number }) {
+function skylights(
+  scene: T.Scene,
+  clock: { value: number },
+  daylight: { value: number },
+) {
   const material = new T.ShaderMaterial({
-    uniforms: { clock },
+    uniforms: { clock, daylight },
     transparent: true,
     blending: T.AdditiveBlending,
     depthWrite: false,
@@ -90,12 +96,13 @@ function skylights(scene: T.Scene, clock: { value: number }) {
     fragmentShader: `
       varying vec2 vUv;
       varying float dist;
-      uniform float clock;
+      uniform float clock,daylight;
       void main(){
         float x=vUv.x;
         float a=.48+.18*sin(x*31.+clock*.33)+.15*sin(57.*x-clock*.23)+.085*cos(x*92.+clock*.4);
         a*=pow(max(0.,sin(x*3.14159)),2.)*pow(vUv.y,1.6)*smoothstep(1.,8.,dist)*(1.-smoothstep(22.,52.,dist));
-        gl_FragColor=vec4(.32,.87,1.,a*.47);
+        a*=1.-smoothstep(.75,1.,vUv.y);
+        gl_FragColor=vec4(.24,.79,1.,a*(.04+.41*daylight));
       }`,
   });
   material.forceSinglePass = true;
@@ -118,8 +125,10 @@ function skylights(scene: T.Scene, clock: { value: number }) {
 }
 
 export function ocean(scene: T.Scene) {
-  scene.fog = new T.FogExp2(0x07385c, 0.037);
-  scene.background = new T.Color(0x063458);
+  const fog = new T.FogExp2(0x07385c, 0.037);
+  scene.fog = fog;
+  const deep = new T.Color(0x020b21),
+    shallow = new T.Color(0x084668);
   scene.environment = reflections();
   const rock = rockSurface(),
     wall = cavern(rock);
@@ -128,19 +137,34 @@ export function ocean(scene: T.Scene) {
   sun.position.set(3, 8, 4);
   const rim = new T.DirectionalLight(0x37dfff, 3.2);
   rim.position.set(-4, 2, -6);
-  scene.add(wall, sun, rim, new T.HemisphereLight(0xd3fcff, 0x476ecf, 1.24));
-  reefLife(scene, wall, clock);
+  const skylight = new T.HemisphereLight(0xd3fcff, 0x476ecf, 1.24);
+  scene.add(wall, sun, rim, skylight);
+  const surface = seaSurface(scene, clock);
+  const daylight = rock.uniforms.daylight;
+  reefLife(scene, wall, clock, daylight);
   const swim = fauna(scene, clock);
   plankton(scene, clock);
-  skylights(scene, clock);
+  skylights(scene, clock, daylight);
   const capsule = rescuePod();
   scene.add(capsule);
   capsule.position.copy(pod);
-  return (t: number, p: T.Vector3, forward: T.Vector3) => {
+  return (t: number, p: T.Vector3, forward: T.Vector3, eye: T.Vector3) => {
     clock.value = t;
+    // One continuous attenuation curve, independent of chamber boundaries.
+    const light = Math.exp(-Math.max(0, SEA_LEVEL - p.y) / 62);
+    daylight.value = light;
+    sun.intensity = 0.23 + 2.55 * light;
+    skylight.intensity = 0.24 + light;
+    rim.intensity = 1.12 + 1.48 * light;
+    scene.environmentIntensity = 0.25 + 0.69 * light;
+    fog.color.copy(deep).lerp(shallow, light);
+    fog.density = 0.044 - 0.012 * light;
+    surface(eye, light);
+    if (scene.background instanceof T.Color)
+      rock.uniforms.haze.value.copy(scene.background);
     rock.uniforms.lamp.value.copy(p);
     rock.uniforms.bearing.value.copy(forward);
-    swim(t, p);
+    swim(t, p, eye);
     capsule.position.y = pod.y + 0.24 * Math.sin(t * 0.7);
   };
 }

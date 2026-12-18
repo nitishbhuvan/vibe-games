@@ -169,6 +169,7 @@ export function reefLife(
   scene: T.Scene,
   cave: T.Mesh,
   clock: { value: number },
+  daylight: { value: number },
 ) {
   const groups = [kelp(false), kelp(true), fans(), lanterns()];
   const plants = groups.map(() => [] as T.Matrix4[]);
@@ -181,6 +182,7 @@ export function reefLife(
     const n = new V().fromBufferAttribute(norm, i).normalize();
     if (n.y < -0.42 && rand() < 0.85) continue;
     const at = new V().fromBufferAttribute(pos, i).multiply(cave.scale);
+    if (at.y > 71) continue;
     const species = Math.floor(rand() * 4);
     for (let j = 0; j < 4; j++) {
       const type = j === 0 ? species : j === 1 ? 0 : Math.floor(rand() * 4);
@@ -208,8 +210,9 @@ export function reefLife(
   });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.clock = clock;
+    shader.uniforms.daylight = daylight;
     shader.vertexShader =
-      "uniform float clock;\n" +
+      "uniform float clock,daylight;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         `
@@ -220,6 +223,7 @@ export function reefLife(
       vColor.rgb*=mix(vec3(.19,.24,.43),vec3(1.19,1.34,1.45),shade);
       vColor.rgb=mix(vColor.rgb,vColor.brg,.34*tint);
       vColor.rgb+=pow(max(0.,sin(center.y*2.+clock*.9)),6.)*shade*vec3(.07,.17,.32);
+      vColor.rgb*=.28+.66*daylight;
       transformed.x+=.09*position.y*position.y*sin(clock*.84+center.x+.8*position.y);
       transformed.z+=.065*position.y*cos(clock+center.z+position.y);
     `,

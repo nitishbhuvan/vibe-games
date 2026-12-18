@@ -66,7 +66,7 @@ function jellyfish(
       color: colors[i % 3],
       blending: T.AdditiveBlending,
       depthWrite: false,
-      opacity: k === 0 ? 0.38 : 0.75,
+      opacity: k === 0 ? 0.31 : 0.58,
     });
     mat.forceSinglePass = true;
     mat.onBeforeCompile = (shader) => {
@@ -89,7 +89,7 @@ function jellyfish(
     jelly.add(new T.Mesh(shape, mat));
   });
   glow(jelly, i % 3 === 1 ? "#e33aff" : "#00faff", 0, 0.08, 0, 4.45, 0.48);
-  glow(jelly, "#fccbff", 0, 0.02, 0, 1.5, 0.86);
+  glow(jelly, "#b998ff", 0, 0.02, 0, 1.5, 0.56);
   return jelly;
 }
 
@@ -165,26 +165,55 @@ function rayShape() {
 function shoalShape() {
   const school = new Garden(),
     rand = randomStream(50);
-  for (let i = 0; i < 31; i++) {
-    const origin = new V(rand() * 7 - 3.5, rand() * 2.32 - 1, rand() * 4 - 2);
-    const size = 0.19 + rand() * 0.37;
-    school.surface(6, 5, (u, v) => {
-      const r = (u > 0.89 ? 0.65 : Math.sin(u * Math.PI) ** 2) * size * 0.33;
-      const pos = new V(
-        Math.cos(v * tau) * r * 0.53,
-        Math.sin(v * tau) * r,
-        size * 2 * (u - 0.5),
+  const motion: number[] = [];
+  for (let i = 0; i < 22; i++) {
+    const origin = new V(rand() * 6 - 3, rand() * 2.6 - 1.3, rand() * 5 - 2.5);
+    const size = 0.68 + rand() * 0.58,
+      phase = rand() * tau;
+    const stripe = new T.Color(i % 4 === 0 ? "#ffae67" : "#49eed5");
+    const at = (x: number, y: number, z: number) => {
+      motion.push(z, phase);
+      return new V(x, y, z).multiplyScalar(size).add(origin);
+    };
+    school.surface(12, 10, (u, v) => {
+      const a = v * tau;
+      const r = 0.193 * Math.sin(u * Math.PI) ** 0.68 * (1.38 - u);
+      const color = new T.Color("#09244a").lerp(
+        new T.Color("#39889b"),
+        0.5 - 0.5 * Math.cos(a),
       );
+      color.lerp(stripe, Math.sin(a) ** 12 * 0.9);
       return [
-        pos.add(origin),
-        new T.Color("#0a3056").lerp(
-          new T.Color("#8dfdf7"),
-          Math.max(0, Math.sin(v * tau)) ** 4,
-        ),
+        at(Math.sin(a) * r * 0.58, Math.cos(a) * r, u * 0.87 - 0.45),
+        color,
       ];
     });
+    for (const side of [-1, 1]) {
+      school.surface(3, 3, (u, v) => [
+        at(0, side * u * (0.034 + 0.17 * v), 0.33 + u * (0.16 + 0.14 * v)),
+        stripe.clone().multiplyScalar(0.28 + 0.53 * u),
+      ]);
+      school.surface(2, 2, (u, v) => [
+        at(
+          side * (0.067 + 0.16 * u),
+          -0.02 - 0.09 * u,
+          -0.14 + 0.23 * u + 0.13 * v * (1 - u),
+        ),
+        stripe.clone().multiplyScalar(0.45),
+      ]);
+      school.surface(4, 6, (u, v) => [
+        at(
+          side * 0.088,
+          0.035 + 0.03 * Math.sin(u * Math.PI) * Math.sin(v * tau),
+          -0.278 + 0.03 * Math.sin(u * Math.PI) * Math.cos(v * tau),
+        ),
+        new T.Color("#ffdc80"),
+      ]);
+    }
   }
-  return school.mesh();
+  const shape = school.mesh();
+  shape.setAttribute("motion", new T.Float32BufferAttribute(motion, 2));
+  return shape;
 }
 export function fauna(scene: T.Scene, clock: { value: number }) {
   const jelly = jellyShape(),
@@ -198,6 +227,7 @@ export function fauna(scene: T.Scene, clock: { value: number }) {
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.clock = clock;
       shader.vertexShader =
+        (wings ? "" : "attribute vec2 motion;\n") +
         "uniform float clock;\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
@@ -209,8 +239,11 @@ export function fauna(scene: T.Scene, clock: { value: number }) {
       `
             : `
         vec3 transformed=position;
-        transformed.x+=.11*sin(clock*6.-position.z*4.+position.y);
-        transformed.y+=.36*sin(clock*1.8+position.x)-.24*cos(clock+position.z);
+        float phase=motion.y;
+        transformed.x+=.18*smoothstep(-.15,.63,motion.x)*sin(clock*8.-motion.x*4.+phase);
+        transformed.x+=.37*sin(clock*.84+phase);
+        transformed.y+=.26*sin(clock*1.21+phase);
+        transformed.z+=.44*cos(clock*.93+phase);
       `,
         );
     };
@@ -231,15 +264,25 @@ export function fauna(scene: T.Scene, clock: { value: number }) {
     scene.add(group);
     return { group, dragon, shoal, swarm };
   });
-  return (t: number, position: T.Vector3) => {
+  const relative = new V();
+  return (t: number, position: T.Vector3, eye: T.Vector3) => {
     habitats.forEach(({ group, dragon, shoal, swarm }, i) => {
       group.visible = group.position.distanceToSquared(position) < 54 ** 2;
       if (!group.visible) return;
+      // Slide swimmers away from both the sub and the trailing camera.
+      function avoid(obj: T.Object3D, distance: number, direction: number) {
+        const separation = Math.min(
+          relative.copy(group.position).add(obj.position).distanceTo(position),
+          relative.distanceTo(eye),
+        );
+        obj.position.y +=
+          direction * (distance - Math.min(distance, separation)) * 0.95;
+      }
       const angle = t * 0.19 + i;
       dragon.position.set(
-        10 * Math.sin(angle),
-        4.15 + Math.sin(t * 0.64 + i),
-        -10 * Math.cos(angle),
+        11.8 * Math.sin(angle),
+        5.4 + Math.sin(t * 0.64 + i),
+        -11.8 * Math.cos(angle),
       );
       dragon.rotation.set(
         0.085 * Math.cos(t * 0.64 + i),
@@ -247,22 +290,25 @@ export function fauna(scene: T.Scene, clock: { value: number }) {
         0.15 * Math.sin(t * 0.4),
         "YXZ",
       );
-      const a = i + 1.7 + t * 0.36;
+      avoid(dragon, 8, 1);
+      const a = i + 1.7 + t * 0.31;
       shoal.position.set(
-        Math.sin(a) * 8,
-        -2 + Math.cos(a) * 2,
-        -Math.cos(a) * 8,
+        Math.sin(a) * 10,
+        -2.7 + Math.cos(a) * 2,
+        -Math.cos(a) * 10,
       );
       shoal.rotation.y = -a - Math.PI / 2;
+      avoid(shoal, 7, -1);
       swarm.forEach((jelly, j) => {
         const b = j * 2.4 + i + 0.043 * t + 0.63;
         const scale = [1.24, 0.62, 0.8, 1.06, 0.54, 0.9][j];
         jelly.scale.setScalar(scale);
         jelly.position.set(
-          Math.sin(b) * (7 + j),
+          Math.sin(b) * (9 + j),
           Math.sin(j * 7.3 + i) * 3.5 + 0.83 * Math.sin(t * 0.83 + j) + 0.65,
-          -Math.cos(b) * (7 + j),
+          -Math.cos(b) * (9 + j),
         );
+        avoid(jelly, 5, 1);
         jelly.rotation.z = 0.13 * Math.sin(t * 0.65 + j);
       });
     });

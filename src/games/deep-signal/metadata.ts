@@ -7,7 +7,7 @@ export const deepSignal: GameMetadata = {
   description:
     "Pilot a sub through luminous caverns to rescue missing diver Eli Vale. Take your time among the reef dragons and drifting jellies. Your oxygen is unlimited.",
   instructions: [
-    "Choose a craft and launch. Steer toward the diamond and follow its depth cues through the caves.",
+    "Launch at sea level. Use Rise or Dive to override the initial descent. Follow the arrow and aim for the gold diamond at each passage.",
     "Drag to look around. Release to center the camera. On touch screens hold the helm buttons to move.",
     "Stay within 5 m of the emergency pod for two seconds to dock.",
   ],

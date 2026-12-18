@@ -1,4 +1,5 @@
 import * as T from "three";
+import { SEA_LEVEL } from "./reef";
 // Rock Face 03, Dario Barresi and Rico Cilliers (CC0), WebP transcodes.
 // https://polyhaven.com/a/rock_face_03
 import diffuse from "./diff.webp";
@@ -50,6 +51,9 @@ export function rockSurface() {
     relief: { value: relief },
     caustic: { value: caustic },
     clock: { value: 0 },
+    daylight: { value: 1 },
+    sea: { value: SEA_LEVEL },
+    haze: { value: new T.Color() },
     lamp: { value: new T.Vector3() },
     bearing: { value: new T.Vector3() },
   };
@@ -66,9 +70,10 @@ export function rockSurface() {
     fragmentShader: `
       varying vec3 point,inward;
       uniform sampler2D stone, relief, caustic;
-      uniform vec3 lamp,bearing;
-      uniform float clock;
+      uniform vec3 lamp,bearing,haze;
+      uniform float clock,daylight,sea;
       void main(){
+        if(point.y>sea-.2)discard;
         vec3 N=normalize(inward);
         vec3 weights=pow(abs(N),vec3(4.));
         weights/=dot(weights, vec3(1.));
@@ -91,7 +96,7 @@ export function rockSurface() {
         float r=length(toRock);
         vec3 lightDir=normalize(toRock);
         float headlight=smoothstep(.72,.984,dot(lightDir,bearing));
-        float beam=(headlight*4.6+.44)/(1.+.012*r*r);
+        float beam=(headlight*3.1+.18)/(1.+.012*r*r);
         vec3 sun=normalize(vec3(.38,1.,-.27));
         vec2 uv=(point.xz-point.y*vec2(.38,-.27))*.061;
         uv+=.015*sin(uv.yx*14.+clock*.42);
@@ -100,17 +105,17 @@ export function rockSurface() {
         float shimmer=(c1+c2)*(.32+1.9*c1*c2);
         float sky=max(0.,dot(n,sun));
         float glow=pow(max(0.,dot(reflect(viewDir,n),sun)),12.);
-        float sunward=clamp(.7+.004*point.y,.3,1.);
-        vec3 lighting=vec3(.10,.16,.35)+vec3(.48,1.22,1.36)*sky*(.64+shimmer)*sunward;
+        float sunward=.06+.88*daylight;
+        vec3 lighting=vec3(.08,.14,.3)*(.25+daylight)+vec3(.46,1.12,1.36)*sky*(.61+shimmer)*sunward;
         lighting+=vec3(.68,.97,1.)*beam*max(.04,dot(n,-lightDir));
-        vec3 col=albedo*lighting+glow*grain*vec3(.025,.13,.18);
+        vec3 col=albedo*lighting+glow*grain*vec3(.025,.13,.18)*sunward;
         col+=vec3(.29,.13,.53)*mineral*pow(1.-abs(dot(n,viewDir)),3.)*grain*.42;
         float fog=1.-exp(-.00125*dist*dist);
         vec3 ocean=mix(vec3(.002,.009,.043),vec3(.004,.181,.28),smoothstep(-.38,.92,viewDir.y));
         // Shift to violet and indigo as the descent takes us out of daylight.
-        float deep=1.-smoothstep(-57.,34.,cameraPosition.y);
-        ocean=mix(ocean,ocean*vec3(2.75,.38,.75)+vec3(.009,0.,.015),deep);
+        ocean=mix(vec3(.002,.004,.022),ocean,daylight);
         col=mix(col,ocean,fog);
+        col=mix(col,haze,smoothstep(40.,63.,dist));
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
