@@ -89,25 +89,37 @@ export function guide(p: T.Vector3) {
   }
   return { target, remaining: p.distanceTo(target) + cost.get(target)! };
 }
-export function cavern() {
-  const size = 96;
-  const rock = new T.MeshPhongMaterial({
-    color: 0x326581,
-    flatShading: true,
-    side: T.DoubleSide,
-    specular: 0x123957,
-  });
-  const mesh = new MarchingCubes(size, rock, false, false, 135000);
-  mesh.scale.setScalar(size);
+export function cavern(rock: T.Material) {
+  const size = 120,
+    radius = 96;
+  const mesh = new MarchingCubes(size, rock, false, false, 170000);
+  mesh.scale.setScalar(radius);
   mesh.isolation = 0;
   const p = new V();
   for (let z = 0, i = 0; z < size; z++)
     for (let y = 0; y < size; y++)
       for (let x = 0; x < size; x++) {
         mesh.field[i++] = -water(
-          p.set(x * 2 - size, y * 2 - size, z * 2 - size),
+          p
+            .set(x, y, z)
+            .multiplyScalar((2 * radius) / size)
+            .subScalar(radius),
         );
       }
   mesh.update();
-  return mesh;
+  // Keep the static buffers, release the scalar field and its working arrays.
+  const geometry = new T.BufferGeometry();
+  for (const name of ["position", "normal"]) {
+    const attribute = mesh.geometry.getAttribute(name);
+    geometry.setAttribute(
+      name,
+      new T.BufferAttribute(
+        attribute.array.slice(0, mesh.geometry.drawRange.count * 3),
+        3,
+      ),
+    );
+  }
+  const cave = new T.Mesh(geometry, rock);
+  cave.scale.copy(mesh.scale);
+  return cave;
 }

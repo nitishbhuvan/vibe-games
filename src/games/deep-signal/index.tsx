@@ -1,7 +1,22 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import type { GameComponentProps } from "../types";
 import { start, type Mode } from "./engine";
-import { fleet } from "./art";
+import { fleet } from "./models";
+import { Cockpit } from "./Cockpit";
+import {
+  ArrowUp,
+  AudioLines,
+  ChevronDown,
+  ChevronUp,
+  CornerUpLeft,
+  CornerUpRight,
+  Minimize2,
+  Music,
+  Pause,
+  Radar,
+  ScanEye,
+  Waves,
+} from "lucide-react";
 import "./style.css";
 export default function DeepSignal({
   isMuted,
@@ -100,18 +115,18 @@ export default function DeepSignal({
   }, [id, mode, inside, music, sfx, isMuted]);
   const point = useRef([0, 0]);
   const live = mode === "dive";
-  function button(key: string, label: string) {
+  function button(key: string, label: string, icon: React.ReactNode) {
     return (
       <button
         key={key}
-        aria-label={key}
+        aria-label={label}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           game.current?.state.keys.add(key);
         }}
         onLostPointerCapture={() => game.current?.state.keys.delete(key)}
       >
-        {label}
+        {icon}
       </button>
     );
   }
@@ -145,35 +160,46 @@ export default function DeepSignal({
         </div>
       ) : (
         <>
-          {live && inside && (
-            <div className="port">
-              <b>− ＋ −</b>
-            </div>
-          )}
+          {live && inside && <Cockpit />}
           <div className="bar">
             {live ? (
-              <button onClick={() => setMode("paused")}>Ⅱ Pause</button>
+              <button aria-label="Pause" onClick={() => setMode("paused")}>
+                <Pause size={16} fill="currentColor" />
+                <span>Pause</span>
+              </button>
             ) : (
-              <strong>◈ DEEP SIGNAL</strong>
+              <strong>
+                <Radar size={22} /> DEEP SIGNAL
+              </strong>
             )}
             <div>
               <button
+                aria-label="Music"
                 aria-pressed={music}
                 onClick={() => {
                   game.current?.enable();
                   soundtrack(!music);
                 }}
               >
-                Music {music ? "on" : "off"}
+                <Music size={16} /> Music <span>{music ? "on" : "off"}</span>
               </button>
               <button
+                aria-label="Sound effects"
                 aria-pressed={sfx}
                 onClick={() => {
                   game.current?.enable();
                   pings(!sfx);
                 }}
               >
-                SFX {sfx ? "on" : "off"}
+                <AudioLines size={16} /> SFX <span>{sfx ? "on" : "off"}</span>
+              </button>
+              <button
+                className="exit"
+                aria-label="Exit fullscreen"
+                title="Exit fullscreen"
+                onClick={() => void document.exitFullscreen()}
+              >
+                <Minimize2 size={18} />
               </button>
             </div>
           </div>
@@ -185,26 +211,31 @@ export default function DeepSignal({
                 ) : (
                   <>
                     <span style={{ transform: "rotate(" + angle + "rad)" }}>
-                      ↑
+                      <ArrowUp size={19} />
                     </span>{" "}
-                    {range} m {dy > 2 ? "Rise" : dy < -2 ? "Dive" : "Level"}
+                    {range} m{" "}
+                    <b>{dy > 2 ? "Rise" : dy < -2 ? "Dive" : "Level"}</b>
                   </>
                 )}
               </div>
-              <div className="readout">{depth} m deep</div>
+              <div className="readout" aria-label="Depth">
+                <Waves size={16} />
+                {depth} m
+              </div>
               <div className="helm">
                 <div>
-                  {button("KeyA", "↶")}
-                  {button("KeyW", "▲")}
-                  {button("KeyD", "↷")}
-                  {button("KeyS", "▼")}
+                  {button("KeyA", "Turn left", <CornerUpLeft size={18} />)}
+                  {button("KeyW", "Forward", <ChevronUp size={20} />)}
+                  {button("KeyD", "Turn right", <CornerUpRight size={18} />)}
+                  {button("KeyS", "Reverse", <ChevronDown size={20} />)}
                 </div>
                 <button onClick={() => view(!inside)}>
-                  {inside ? "Chase" : "Cockpit"} · C
+                  <ScanEye size={17} /> {inside ? "Chase" : "Cockpit"}{" "}
+                  <kbd>C</kbd>
                 </button>
                 <div>
-                  {button("KeyE", "Rise")}
-                  {button("KeyQ", "Dive")}
+                  {button("KeyE", "Rise", "Rise")}
+                  {button("KeyQ", "Dive", "Dive")}
                 </div>
               </div>
             </>
@@ -215,7 +246,7 @@ export default function DeepSignal({
                   ? "POD CONNECTED"
                   : mode === "paused"
                     ? "DIVE PAUSED"
-                    : "RESCUE  /  01"}
+                    : "SEARCH AND RESCUE"}
               </small>
               <h2>
                 {mode === "rescued"
@@ -239,8 +270,10 @@ export default function DeepSignal({
                       aria-pressed={i === id}
                       onClick={() => select(i)}
                     >
-                      <b style={{ color }}>● </b>
-                      {name}
+                      <span>
+                        <b style={{ color }}>● </b>
+                        {name}
+                      </span>
                       <em>{desc}</em>
                     </button>
                   ))}
@@ -260,7 +293,7 @@ export default function DeepSignal({
                   : mode === "paused"
                     ? "Resume dive"
                     : "Launch " + fleet[id][0]}
-                →
+                <ArrowUp size={18} style={{ transform: "rotate(90deg)" }} />
               </button>
             </div>
           )}

@@ -1,6 +1,7 @@
 ﻿import * as T from "three";
 import { nodes, pod, V, water, guide } from "./reef";
-import { ocean, vessel } from "./art";
+import { ocean } from "./art";
+import { vessel } from "./models";
 export type Mode = "hangar" | "dive" | "paused" | "rescued";
 export function start(
   host: HTMLDivElement,
@@ -14,24 +15,30 @@ export function start(
   finish: () => void,
 ) {
   const renderer = new T.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(68, 1, 0.08, 120);
+    camera = new T.PerspectiveCamera(68, 1, 0.08, 64);
   host.append(renderer.domElement);
+  let needsRedraw = false;
   const resize = new ResizeObserver(() => {
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h) return;
-    renderer.setSize(w, h);
+    // Cap the drawing buffer independently of the viewport on high-DPI displays.
+    renderer.setPixelRatio(
+      Math.min(devicePixelRatio, 2, Math.sqrt(2700000 / (w * h))),
+    );
+    renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    needsRedraw = true;
   });
   resize.observe(host);
   const animate = ocean(scene),
     subs = [0, 1, 2].map(vessel);
   scene.add(...subs);
-  const lamp = new T.PointLight(0xacfaff, 230, 26);
-  scene.add(lamp);
+  const impellers = subs.map((sub) =>
+    sub.children.filter((obj) => obj.name === "rotor"),
+  );
   const keys = new Set<string>();
   const state = {
     mode: "hangar" as Mode,
@@ -100,8 +107,12 @@ export function start(
         vol.gain.cancelScheduledValues(0);
         vol.gain.value = 0;
       }
-    if (state.mode === "paused" || state.mode === "rescued" || document.hidden)
+    if (document.hidden) return;
+    if (state.mode === "paused" || state.mode === "rescued") {
+      if (needsRedraw) renderer.render(scene, camera);
+      needsRedraw = false;
       return;
+    }
     time += dt;
     const id = state.id,
       sub = subs[id];
@@ -175,18 +186,20 @@ export function start(
     sub.position.y += Math.sin(time * 1.5) * 0.12;
     sub.rotation.set(
       playing ? lift * 0.025 : 0,
-      playing ? yaw : 2.45 + Math.sin(time * 0.44) * 0.37,
+      playing ? yaw : 2.5 + Math.sin(time * 0.32) * 0.25,
       turn * 0.14,
       "YXZ",
     );
-    lamp.position.copy(p).addScaledVector(forward, 5);
+    for (const rotor of impellers[id])
+      rotor.rotation.z += dt * (2 + speed * 1.5);
     if (!playing) {
       camera.position
         .copy(p)
-        .add(new V(0, 1.35, Math.max(6.4, 5.1 / camera.aspect)));
+        .add(new V(0, 1.04, Math.max(5.95, 4.5 / camera.aspect)));
       camera.lookAt(
-        p.x - (camera.aspect > 1.3 ? 2.3 : 0),
-        p.y - (camera.aspect > 1.3 ? 0.7 : 2.1),
+        p.x - (camera.aspect > 1.3 ? Math.min(2.85, 1.21 * camera.aspect) : 0),
+        p.y -
+          (camera.aspect > 1.3 ? 0.26 : Math.max(1.6, 1.86 / camera.aspect)),
         p.z,
       );
     } else {
@@ -214,7 +227,7 @@ export function start(
         );
       }
     }
-    animate(time, p);
+    animate(time, p, forward);
     renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(frame);
@@ -226,7 +239,9 @@ export function start(
       resize.disconnect();
       renderer.setAnimationLoop(null);
       void audio?.close();
+      scene.environment?.dispose();
       scene.traverse((obj) => {
+        if (obj instanceof T.InstancedMesh) obj.dispose();
         if (
           obj instanceof T.Mesh ||
           obj instanceof T.Points ||
