@@ -36,6 +36,7 @@ Modern web gaming is often cluttered with intrusive ads, heavy downloads, and cl
 
 | Game | Category | Type | Description |
 | :--- | :--- | :--- | :--- |
+| **🏁 Overdrive** | Racing, Action | Three.js | Race five AI drivers on ten city circuits, drift to charge nitro and spend prize credits in the garage. |
 | **🏎️ Turbo Drift 2D** | Racing, 2-Player | Canvas 2D | Top-down apex racer with handbrake drifts, nitro beans, and split-screen mode. |
 | **☕ Coffee 2048** | Puzzle | React / Touch | Merge beans from Green Bean to Nitro Cold Brew with touch swipe gestures. |
 | **🐍 Neon Snake IO** | Action, IO | Canvas 2D | High-speed neon snake arena with multi-snake AI, boost pads, and live leaderboards. |

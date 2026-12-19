@@ -48,8 +48,9 @@ export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ 
           overflow: 'hidden',
         }}
       >
-        {/* Floating Big Emoji Icon */}
-        <span
+        {game.cover ? (
+          <img src={game.cover} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'right center' }} />
+        ) : <span
           style={{
             fontSize: '4.5rem',
             filter: 'drop-shadow(0 8px 16px rgba(0,0,0,0.25))',
@@ -57,7 +58,7 @@ export const GameCard: React.FC<GameCardProps> = React.memo(function GameCard({ 
           }}
         >
           {game.thumbnail}
-        </span>
+        </span>}
 
         {/* Dynamic Status Badges */}
         <div style={{ position: 'absolute', top: '10px', left: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>

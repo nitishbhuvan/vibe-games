@@ -8,9 +8,11 @@ import { vibeClickerMetadata } from './vibe-clicker/metadata';
 import { retroJumpMetadata } from './retro-jump/metadata';
 import { pythonMazeMetadata } from './python-runner-demo/metadata';
 import { roninTwilightMetadata } from './ronin-twilight/metadata';
+import { overdrive } from './overdrive/metadata';
 
 // Master list of all available games on Vibe Games
 export const ALL_GAMES: GameMetadata[] = [
+  overdrive,
   roninTwilightMetadata,
   turboDriftMetadata,
   coffee2048Metadata,

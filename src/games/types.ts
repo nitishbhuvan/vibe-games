@@ -37,6 +37,7 @@ export interface GameMetadata {
   instructions: string[];
   categories: GameCategory[];
   thumbnail: string; // Gradient, SVG, or image URL
+  cover?: string;
   accentColor: string;
   badge?: string;
   rating: number;
