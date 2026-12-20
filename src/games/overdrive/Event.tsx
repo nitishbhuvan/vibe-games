@@ -283,6 +283,7 @@ export function Event({
   graphics,
   changeGraphics,
 }: Props) {
+  const raceRef = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hud, update] = useState<ReturnType<typeof status>>();
   // Hold the existing frame behind the pause panel until the final choice is
@@ -299,6 +300,17 @@ export function Event({
   const touch = useRef(new Map<number, keyof Input>());
   usePlayViewport(canvas, true);
 
+  useEffect(() => {
+    const container = raceRef.current;
+    if (!container) return;
+    // Consume touchstart on holdable controls and canvas to suppress OS long-press vibration.
+    const stopHold = (e: globalThis.TouchEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest('.od-pads, canvas')) e.preventDefault();
+    };
+    container.addEventListener('touchstart', stopHold, { passive: false });
+    return () => container.removeEventListener('touchstart', stopHold);
+  }, []);
   useEffect(() => {
     silent.current = muted;
   }, [muted]);
@@ -439,9 +451,11 @@ export function Event({
     } else canvas.current?.focus({ preventScroll: true });
   }, [paused, audio]);
   const pad = (name: keyof Input) => {
-    const release = (id: number) => {
-      touch.current.delete(id);
-      input.current[name] = Array.from(touch.current.values()).includes(name);
+    const release = (e: React.PointerEvent<HTMLButtonElement>) => {
+      touch.current.delete(e.pointerId);
+      const held = Array.from(touch.current.values()).includes(name);
+      input.current[name] = held;
+      if (!held) delete e.currentTarget.dataset.active;
     };
     return (
       <button
@@ -451,12 +465,13 @@ export function Event({
         onPointerDown={(e) => {
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
+          e.currentTarget.dataset.active = 'true';
           touch.current.set(e.pointerId, name);
           input.current[name] = true;
         }}
-        onLostPointerCapture={(e) => release(e.pointerId)}
-        onPointerCancel={(e) => release(e.pointerId)}
-        onPointerUp={(e) => release(e.pointerId)}
+        onLostPointerCapture={release}
+        onPointerCancel={release}
+        onPointerUp={release}
       >
         {name === 'left' ? (
           <ChevronLeft />
@@ -477,7 +492,7 @@ export function Event({
     );
   };
   return (
-    <div className="od-race">
+    <div ref={raceRef} className="od-race">
       <canvas
         key={quality}
         ref={canvas}

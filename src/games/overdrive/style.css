@@ -24,6 +24,8 @@
   font-family: var(--font-sans);
   font-size: clamp(14px, 1.5vw, 18px);
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   isolation: isolate;
   font-variant-numeric: tabular-nums;
   scrollbar-color: var(--orange) #101626;
@@ -50,7 +52,8 @@
   outline: 3px solid #fff;
   outline-offset: 2px;
 }
-.od button:active:not(:disabled) {
+.od button:active:not(:disabled),
+.od button[data-active='true']:not(:disabled) {
   transform: scale(0.97);
 }
 .od button svg {
@@ -961,7 +964,8 @@
   .od-pad.od-nitro {
     color: #71f4ff;
   }
-  .od-pad:active {
+  .od-pad:active,
+  .od-pad[data-active='true'] {
     background: #ff6127;
     color: #080f1e;
   }
@@ -988,9 +992,17 @@
   .od-race {
     height: calc(100dvh - 6px);
   }
+  .od-classic-standing {
+    top: 10px;
+    gap: 2px;
+    line-height: 1.15;
+  }
+  .od-classic-standing strong {
+    font-size: 38px;
+  }
   .od-classic-dials {
     bottom: auto;
-    top: 111px;
+    top: 122px;
     left: var(--gutter);
     right: auto;
     text-align: left;
@@ -1087,14 +1099,130 @@
   }
 }
 @media (orientation: landscape) and (max-height: 520px) {
+  .game-stage:fullscreen:has(.od) {
+    overflow: hidden !important;
+  }
+  .game-stage:fullscreen .od-screen {
+    height: 100dvh;
+    padding: 10px max(var(--gutter), env(safe-area-inset-right)) 10px max(var(--gutter), env(safe-area-inset-left));
+  }
+  .game-stage:fullscreen .od-screen:is(.od-select, .od-results, .od-garage, .od-graphics) {
+    overflow: hidden;
+  }
   .game-stage:fullscreen .od-select {
-    height: max(100dvh, 420px);
-    padding-block: 12px;
+    height: 100dvh;
+    background:
+      linear-gradient(0deg, #060c16 2%, #060c16eb 14%, #060c1666 30%, transparent 46%),
+      linear-gradient(90deg, #030813e8, #020914a8 26%, transparent 56%),
+      linear-gradient(#030812a1, transparent 25%),
+      var(--scene) right center / cover no-repeat,
+      #060c16;
+  }
+  .game-stage:fullscreen .od-select .od-logo {
+    font-size: clamp(20px, 6dvh, 28px);
+  }
+  .game-stage:fullscreen .od-select .od-stage-info {
+    justify-content: center;
+    padding-bottom: 0;
   }
   .game-stage:fullscreen .od-stage-info .od-map {
     display: none;
   }
   .game-stage:fullscreen .od-stage-info h2 {
-    font-size: 40px;
+    font-size: clamp(26px, 8.5dvh, 40px);
+    margin: 0.08em 0 0.1em -0.028em;
+  }
+  .game-stage:fullscreen .od-select .od-facts {
+    max-width: none;
+    gap: 0.7em;
+    font-size: clamp(12px, 3.4dvh, 15px);
+  }
+  .game-stage:fullscreen .od-select .od-route {
+    margin-top: clamp(4px, 1.4dvh, 10px);
+    font-size: clamp(12px, 3.5dvh, 15px);
+  }
+  .game-stage:fullscreen .od-cities button {
+    height: clamp(50px, 15.5dvh, 78px);
+    font-size: clamp(16px, 5dvh, 26px);
+    padding: 0.4em 0.55em;
+  }
+  .game-stage:fullscreen .od-actions {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: clamp(6px, 1.8dvh, 12px);
+    gap: 8px;
+  }
+  .game-stage:fullscreen .od-light button {
+    min-height: 44px;
+    flex: initial;
+    flex-direction: row;
+    gap: 5px;
+    padding: 0 clamp(8px, 1.5cqw, 16px);
+    font-size: clamp(12px, 1.55cqw, 15px);
+  }
+  .game-stage:fullscreen .od-light button svg {
+    width: 1.15em;
+    height: 1.15em;
+  }
+  .game-stage:fullscreen .od-actions .od-primary {
+    min-height: 44px;
+    width: auto;
+    flex: 0 0 auto;
+    font-size: clamp(18px, 5.2dvh, 26px);
+    padding: 0 0.9em;
+  }
+  .game-stage:fullscreen .od-panel {
+    padding: 0;
+  }
+  .game-stage:fullscreen .od-panel h2 {
+    font-size: clamp(26px, 7.5dvh, 40px);
+  }
+  .game-stage:fullscreen .od-results .od-panel {
+    width: min(100%, 860px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    column-gap: clamp(18px, 3cqw, 40px);
+    align-items: start;
+  }
+  .game-stage:fullscreen .od-results .od-panel > :not(.od-order) {
+    grid-column: 1;
+  }
+  .game-stage:fullscreen .od-results .od-panel p {
+    margin: 0.35em 0;
+  }
+  .game-stage:fullscreen .od-results .od-panel p:last-of-type {
+    margin-bottom: 0.7em;
+  }
+  .game-stage:fullscreen .od-results .od-order {
+    grid-column: 2;
+    grid-row: 1 / 6;
+    align-self: center;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 10px;
+    margin-bottom: 0;
+  }
+  .game-stage:fullscreen .od-results .od-order li {
+    padding: 0.35em 0.45em;
+  }
+  .game-stage:fullscreen .od-results .od-row .od-primary,
+  .game-stage:fullscreen .od-results .od-row .od-dark {
+    min-height: 44px;
+  }
+  .game-stage:fullscreen .od-garage .od-panel {
+    width: min(100%, 760px);
+  }
+  .game-stage:fullscreen .od-garage .od-panel p {
+    margin: 0.25em 0 0.4em;
+    font-size: 0.9em;
+  }
+  .game-stage:fullscreen .od-upgrade {
+    padding: clamp(5px, 1.4dvh, 9px) 0;
+  }
+  .game-stage:fullscreen .od-graphics .od-graphics {
+    margin: 0.45em 0 0.3em;
+  }
+  .game-stage:fullscreen .od-graphics .od-panel p {
+    margin: 0.4em 0;
   }
 }

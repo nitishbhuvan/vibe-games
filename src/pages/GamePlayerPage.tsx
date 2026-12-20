@@ -87,14 +87,35 @@ const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }
   const [copiedLink, setCopiedLink] = useState(false);
   const [gameKey, setGameKey] = useState(0);
 
+  const unlockOrientation = React.useCallback(() => {
+    try {
+      screen.orientation?.unlock?.();
+    } catch {
+      // Ignore when orientation lock is unsupported or inactive.
+    }
+  }, []);
+
+  const lockLandscape = React.useCallback(() => {
+    if (game?.id !== 'overdrive' || !window.matchMedia('(pointer: coarse)').matches) return;
+    const orientation = screen.orientation as ScreenOrientation & {
+      lock?: (mode: 'landscape') => Promise<void>;
+    };
+    orientation?.lock?.('landscape').catch(() => {});
+  }, [game?.id]);
+
   // Fullscreen change listener
   useEffect(() => {
     const handleFullscreenChange = () => {
-      setIsFullscreen(!!document.fullscreenElement);
+      const active = !!document.fullscreenElement;
+      setIsFullscreen(active);
+      if (!active) unlockOrientation();
     };
     document.addEventListener('fullscreenchange', handleFullscreenChange);
-    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  }, []);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      unlockOrientation();
+    };
+  }, [unlockOrientation]);
 
   if (!game) {
     return (
@@ -129,14 +150,23 @@ const Player = React.memo(function Player({ game, playCount, handleScoreUpdate }
 
   const GameComponent = game.component;
 
-  const toggleFullscreen = () => {
+  const toggleFullscreen = async () => {
     if (!gameContainerRef.current) return;
     if (!document.fullscreenElement) {
-      gameContainerRef.current.requestFullscreen().catch((err) => {
+      try {
+        await gameContainerRef.current.requestFullscreen();
+        lockLandscape();
+      } catch (err) {
         console.error('Fullscreen error', err);
-      });
+      }
     } else {
-      document.exitFullscreen();
+      try {
+        await document.exitFullscreen();
+      } catch (err) {
+        console.error('Exit fullscreen error', err);
+      } finally {
+        unlockOrientation();
+      }
     }
   };
 
