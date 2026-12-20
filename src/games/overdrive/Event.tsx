@@ -1,14 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  CircleGauge,
-  Pause,
-  Play,
-  RotateCcw,
-  Zap,
-} from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleGauge, Pause, Play, RotateCcw, Zap } from 'lucide-react';
 import { ignoreShortcut } from '../../utils/keyboard';
 import { usePlayViewport } from '../../utils/usePlayViewport';
 import { laps, type Light, type Track } from './tracks.ts';
@@ -20,6 +11,7 @@ interface Props {
   track: Track;
   light: Light;
   parts: Parts;
+  best?: number;
   audio: RefObject<ReturnType<typeof ignition>>;
   muted: boolean;
   finish: (race: Race) => void;
@@ -39,16 +31,28 @@ const keys: Record<string, keyof Input> = {
   ShiftRight: 'nitro',
 };
 
-function status(race: Race) {
+function status(race: Race, lapStart: number) {
   const { track, player } = race;
+  const here = track.at(player.distance);
   const bend = track.at(player.distance + player.speed * 0.72).turn;
   return {
     speed: Math.round(player.speed * 3.6),
+    distance: player.distance,
     time: race.time,
+    split: Math.max(0, race.time - lapStart),
+    heading: (Math.atan2(here.rz, here.rx) * 180) / Math.PI,
     rank: race.rank,
     lap: race.lap,
     warning: Math.abs(bend) * player.speed ** 2 > 51 ? Math.sign(bend) : 0,
-    drivers: race.cars.map((car) => track.project(track.at(car.distance))),
+    drivers: race.cars.map((car) => {
+      const point = track.at(car.distance);
+      // Exaggerate lane separation just enough to see side-by-side rivals.
+      return track.project({
+        ...point,
+        x: point.x + point.rx * car.lane * 1.5,
+        z: point.z + point.rz * car.lane * 1.5,
+      });
+    }),
     nitro: race.nitro / tank(race.parts.nitro),
     boost: race.boosting,
     message: race.impact
@@ -63,18 +67,166 @@ function status(race: Race) {
   };
 }
 
-export function MiniMap({ track, drivers }: { track: Track; drivers?: { x: number; y: number }[] }) {
+export function MiniMap({
+  track,
+  drivers,
+  heading = 0,
+  distance = 0,
+}: {
+  track: Track;
+  drivers?: { x: number; y: number }[];
+  heading?: number;
+  distance?: number;
+}) {
   const start = track.project(track.at(0));
   const p = drivers?.[0] ?? start;
+  if (drivers)
+    return (
+      <svg className="od-map" viewBox="-78 -78 156 156" role="img" aria-label="Race positions">
+        <g
+          transform={`translate(0 24) rotate(${-heading}) translate(${-p.x * 3.4} ${-p.y * 3.4}) scale(3.4)`}
+        >
+          <polygon
+            points={track.line}
+            fill="none"
+            stroke="#06101c"
+            strokeWidth="3.8"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points={track.line}
+            fill="none"
+            stroke="#f8faff"
+            strokeWidth="2.3"
+            strokeLinejoin="round"
+          />
+          <polygon
+            points={track.line}
+            fill="none"
+            stroke="#32f4f7"
+            strokeWidth="2.3"
+            strokeLinejoin="round"
+            pathLength={track.length}
+            strokeDashoffset={-distance}
+            strokeDasharray={`125 ${track.length - 125}`}
+          />
+          <circle cx={p.x} cy={p.y} r="5" fill="#13ecff55" />
+          <path d={`M${start.x - 4} ${start.y}h8`} stroke="#ff852d" strokeWidth="1.6" />
+          {track.pads.map(({ d }) => {
+            const pad = track.project(track.at(d));
+            return (
+              <circle
+                key={d}
+                cx={pad.x}
+                cy={pad.y}
+                r="1.7"
+                fill="#17edff"
+                stroke="#072244"
+                strokeWidth=".55"
+              />
+            );
+          })}
+          {drivers.slice(1).map((op, i) => (
+            <circle key={i} r="1.94" cx={op.x} cy={op.y} fill="white" stroke="#0b121c" strokeWidth=".9" />
+          ))}
+        </g>
+        <text
+          transform={`rotate(${-heading}) translate(0 -65) rotate(${heading})`}
+          fill="white"
+          stroke="#121926"
+          strokeWidth="2.5"
+          paintOrder="stroke"
+          textAnchor="middle"
+          fontSize="11"
+          fontWeight="800"
+          dy=".35em"
+        >
+          N
+        </text>
+        <path
+          transform="translate(0 24)"
+          d="M0 -10 8 8 0 5 -8 8Z"
+          fill="#1fe8ff"
+          stroke="#071326"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
   return (
     <svg className="od-map" viewBox="-3 -4 154 104" aria-label="Circuit map" role="img">
       <polygon points={track.line} fill="none" stroke="#080e1c" strokeWidth="8" strokeLinejoin="round" />
       <polygon points={track.line} fill="none" stroke="white" strokeWidth="4.5" strokeLinejoin="round" />
-      {drivers?.slice(1).map((op, i) => (
-        <circle key={i} r="4" cx={op.x} cy={op.y} fill="#75eaff" stroke="#101726" strokeWidth="1.7" />
-      ))}
       <circle r="6.5" cx={p.x} cy={p.y} fill="#ff5316" stroke="white" strokeWidth="2" />
     </svg>
+  );
+}
+
+// The outer scale reads actual km/h. The inner arc tracks the installed nitro tank.
+const ticks = Array.from({ length: 36 }, (_, i) => {
+  const angle = ((-139 + i * 6.8) * Math.PI) / 180;
+  const x = Math.sin(angle),
+    y = -Math.cos(angle);
+  const major = i % 5 === 0;
+  return (
+    <g key={i}>
+      <line
+        x1={x * 92}
+        y1={y * 92}
+        x2={x * (major ? 83 : 88)}
+        y2={y * (major ? 83 : 88)}
+        stroke="currentColor"
+        strokeWidth={major ? 1.7 : 1}
+      />
+      {major && i < 35 && (
+        <text x={x * 72} y={y * 72 + 3.5} textAnchor="middle" fill="currentColor">
+          {10 * i}
+        </text>
+      )}
+    </g>
+  );
+});
+
+function Speedometer({ hud }: { hud: ReturnType<typeof status> }) {
+  const leading = '0'.repeat(Math.max(0, 3 - String(hud.speed).length));
+  return (
+    <div className="od-dials" data-boost={hud.boost}>
+      <svg viewBox="-100 -100 200 200" aria-hidden="true">
+        <g transform="rotate(131)" fill="none">
+          <circle r="94" stroke="#fff6" strokeWidth="2" pathLength="360" strokeDasharray="238 360" />
+          <circle
+            r="94"
+            stroke="white"
+            strokeWidth="3"
+            pathLength="360"
+            strokeDasharray={`${hud.speed * 0.68} 360`}
+          />
+          <circle
+            r="94"
+            stroke="#ff3658"
+            strokeWidth="3.5"
+            pathLength="360"
+            strokeDasharray="55 360"
+            transform="rotate(183)"
+          />
+        </g>
+        {ticks}
+        <path d="M-2 -97H2L.8 -58H-.8Z" fill="#fff" transform={`rotate(${-139 + hud.speed * 0.68})`} />
+        <g transform="translate(0 -9) rotate(135)" fill="none" strokeWidth="5">
+          <circle r="25" stroke="#fff4" pathLength="100" strokeDasharray="75 100" />
+          <circle r="25" stroke="#46efff" pathLength="100" strokeDasharray={`${hud.nitro * 75} 100`} />
+        </g>
+        <Zap x="-11" y="-20" width="22" height="22" fill="#6ef3ff" stroke="none" />
+      </svg>
+      <div className="od-speed">
+        <span>km/h</span>
+        <strong>
+          <i>{leading}</i>
+          {hud.speed}
+        </strong>
+      </div>
+      <meter className="od-fuel" aria-label="Nitro" value={hud.nitro} />
+    </div>
   );
 }
 
@@ -82,8 +234,8 @@ export function Instructions() {
   return (
     <div className="od-instructions">
       <p>
-        Auto-acceleration is on. Steer early and brake into turns to drift. Drift through a bend or cross
-        blue arrows to refill nitro.
+        Auto-acceleration is on. Steer early and brake into turns to drift. Drift through a bend or cross blue
+        arrows to refill nitro.
       </p>
       <div>
         <span>Steer</span>
@@ -108,7 +260,7 @@ export function Instructions() {
   );
 }
 
-export function Event({ track, light, muted, audio, parts, finish, quit, restart }: Props) {
+export function Event({ track, light, muted, audio, parts, best, finish, quit, restart }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hud, update] = useState<ReturnType<typeof status>>();
   const [paused, pause] = useState(false);
@@ -129,6 +281,7 @@ export function Event({ track, light, muted, audio, parts, finish, quit, restart
     const pointers = touch.current;
     let view: ReturnType<typeof raceView> | undefined;
     let frame = 0,
+      lapStart = 0,
       prev = 0,
       lastHud = -1,
       pending = 0;
@@ -169,7 +322,9 @@ export function Event({ track, light, muted, audio, parts, finish, quit, restart
       if (!suspended.current) {
         pending += dt;
         while (pending >= 1 / 120) {
+          const lap = race.lap;
           race.step(1 / 120, input.current);
+          if (race.lap !== lap) lapStart = race.time;
           pending -= 1 / 120;
         }
         view.draw(dt, input.current.brake);
@@ -181,7 +336,7 @@ export function Event({ track, light, muted, audio, parts, finish, quit, restart
           silent.current,
         );
         if (now - lastHud > 42 || lastHud < 0) {
-          update(status(race));
+          update(status(race, lapStart));
           lastHud = now;
         }
         if (race.player.finished) {
@@ -292,16 +447,31 @@ export function Event({ track, light, muted, audio, parts, finish, quit, restart
       ) : hud ? (
         <div className="od-hud">
           <div className="od-standing">
-            <strong>
-              {hud.rank}
-              <small> / 6</small>
-            </strong>
-            <b>
-              Lap {hud.lap} / {laps}
-            </b>
-            <span>{timeLabel(Math.max(hud.time, 0))}</span>
+            <div className="od-readout">
+              <strong>
+                {hud.lap}/{laps}
+              </strong>{' '}
+              Laps
+            </div>
+            <div className="od-times">
+              <span>
+                Time <b>{timeLabel(Math.max(hud.time, 0))}</b>
+              </span>
+              <span>
+                Lap <b>{timeLabel(hud.split)}</b>
+              </span>
+              <span>
+                Best race <b>{best ? timeLabel(best) : '--:--.--'}</b>
+              </span>
+            </div>
           </div>
-          <MiniMap track={track} drivers={hud.drivers} />
+          <div className="od-readout od-place">
+            Position{' '}
+            <strong>
+              {hud.rank}/{hud.drivers.length}
+            </strong>
+          </div>
+          <MiniMap track={track} drivers={hud.drivers} heading={hud.heading} distance={hud.distance} />
           <button aria-label="Pause" className="od-square od-dark od-pause" onClick={() => pause(true)}>
             <Pause fill="currentColor" />
           </button>
@@ -332,17 +502,7 @@ export function Event({ track, light, muted, audio, parts, finish, quit, restart
               )}
             </div>
           )}
-          <div className="od-dials" data-boost={hud.boost}>
-            <div>
-              <strong>{hud.speed}</strong> km/h
-            </div>
-            <div className="od-meter">
-              <Zap fill="currentColor" />
-              <i>
-                <b style={{ transform: 'scaleX(' + hud.nitro + ')' }} />
-              </i>
-            </div>
-          </div>
+          <Speedometer hud={hud} />
           <div className="od-pads">
             <div>
               {pad('left')}

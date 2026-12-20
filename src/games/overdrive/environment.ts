@@ -13,20 +13,20 @@ const palettes = {
     elevation: 0.27,
   },
   Day: {
-    zenith: 0x1461bc,
-    sky: 0x64b6f6,
-    haze: 0xd3ecff,
-    sun: 0xfff6cd,
-    fog: 0xb1d4ed,
-    water: 0x087f9c,
-    elevation: 0.48,
+    zenith: 0x2863ae,
+    sky: 0x7eadd8,
+    haze: 0xffedda,
+    sun: 0xfff0d6,
+    fog: 0xd8d4cf,
+    water: 0x336779,
+    elevation: 0.265,
   },
   Sunset: {
     zenith: 0x222058,
     sky: 0xad6c9e,
     haze: 0xffb27e,
     sun: 0xffdf93,
-    fog: 0xc28084,
+    fog: 0xc39194,
     water: 0x46476a,
     elevation: 0.09,
   },
@@ -77,21 +77,24 @@ export function environment(scene: T.Scene, light: Light, heading: number, centr
         vec3 col=mix(low,mid,smoothstep(0.,.23,h));
         col=mix(col,high,smoothstep(.12,.67,h));
         float a=length(d-sun);
-        col+=glow*(.05/(.08+a)+.29*exp(-a*10.))*(night ? .19 : 1.);
-        col+=glow*(1.-smoothstep(.024,.026,a))*2.;
-        vec2 p=d.xz/(h+.023)*2.;
-        float n=noise(p)*.52+noise(2.1*p)*.26+noise(4.3*p)*.13+noise(9.7*p)*.09;
-        float cloud=smoothstep(.43,.77,n)*smoothstep(.0,.16,h);
-        col=mix(col,(low+glow)*.61,cloud*(night ? .15 : .68));
+        vec2 p=d.xz/(h+.065)*1.32;
+        p.x*=.68;
+        float n=noise(p)*.48+noise(2.1*p)*.25+noise(4.3*p)*.14+noise(9.7*p)*.074+
+          noise(18.6*p)*.034+noise(35.*p)*.022;
+        float cloud=smoothstep(.39,.69,n)*smoothstep(.0,.13,h);
+        col=mix(col,mix(low*.57,glow,smoothstep(.51,.72,n)),cloud*(night ? .14 : .75));
+        col+=glow*(.052/(.06+a)+.51*exp(-a*6.)+.4*exp(-a*14.))*(night ? .13 : 1.);
+        col+=glow*(1.-smoothstep(.014,.017,a))*2.;
         if(night) col+=smoothstep(.997,1.,hash(floor(d.xz/(h+.1)*210.)))*.42*h;
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,
     }),
   );
-  sky.renderOrder = -2;
+  // Shade only the sky pixels left visible after the opaque scenery.
+  sky.renderOrder = 2;
   scene.add(sky);
-  scene.fog = new T.FogExp2(palette.fog, night ? 0.0045 : 0.0036);
+  scene.fog = new T.FogExp2(palette.fog, night ? 0.0042 : 0.00335);
   const water = new T.Mesh(
     new T.PlaneGeometry(3200, 3200),
     new T.ShaderMaterial({
@@ -120,79 +123,103 @@ export function environment(scene: T.Scene, light: Light, heading: number, centr
   );
   water.rotation.x = -Math.PI / 2;
   water.position.y = -5;
+  water.layers.set(1);
   scene.add(water);
   const key = new T.DirectionalLight(
-    day ? 0xfff1d7 : night ? 0xb8d6ff : 0xffbe84,
-    day ? 2.2 : night ? 1.2 : 2.4,
+    day ? 0xffe3bd : night ? 0xb8d6ff : 0xffa96c,
+    day ? 3.65 : night ? 1.05 : 3.25,
   );
   key.target.position.copy(centre);
   key.position.copy(centre).addScaledVector(sun, 780);
-  key.position.y += 440;
+  if (!day) key.position.y += night ? 415 : 112;
   key.castShadow = !night;
   key.shadow.mapSize.set(2048, 2048);
   Object.assign(key.shadow.camera, { left: -495, right: 495, top: 495, bottom: -495, near: 1, far: 1650 });
   key.shadow.camera.updateProjectionMatrix();
-  key.shadow.bias = -0.00032;
+  key.shadow.bias = -0.00043;
+  key.shadow.normalBias = 0.075;
   scene.add(key.target);
   scene.add(
     key,
     new T.HemisphereLight(
-      day ? 0xd3ebff : night ? 0xafcaff : 0xffdecd,
-      0x837597,
-      day ? 1.82 : night ? 1 : 1.36,
+      day ? 0xd5e5ff : night ? 0xafcaff : 0xffdeed,
+      0x8b8090,
+      day ? 1.56 : night ? 1.12 : 1.47,
     ),
   );
-  return sky;
+  const shadow = key.position.clone().sub(centre);
+  shadow.multiplyScalar(night ? 0 : -1 / shadow.y).setY(0);
+  return { sky, shadow };
 }
 
 export function asphalt(light: Light) {
   const night = light === 'Night';
   const rand = randomSource(135);
   const map = texture(1024, 1024, (c) => {
-    c.fillStyle = night ? '#212836' : '#454952';
+    c.fillStyle = night ? '#232535' : '#605f60';
     c.fillRect(0, 0, 1024, 1024);
-    for (let x = 0; x < 1024; x++) {
-      const t = Math.cos((x / 256) * Math.PI * 2);
-      c.fillStyle = 'rgba(0,0,0,' + (Math.abs(t) * 0.098 + rand() * 0.11) + ')';
-      c.fillRect(x, 0, 1, 1024);
-    }
-    for (let j = 0; j < 3200; j++) {
+    // Fine aggregate on top of long streaks left by resurfacing and tyre wear.
+    for (let i = 0; i < 6200; i++) {
       const x = rand() * 1024,
         y = rand() * 1024,
-        h = rand() * 75;
-      c.fillStyle = rand() > 0.5 ? '#bbc4cd0a' : '#00000010';
-      for (const offset of [0, -1024]) c.fillRect(x, y + offset, rand() * 4, h);
+        w = 1 + rand() ** 4 * 14,
+        h = rand() * 145;
+      c.fillStyle = rand() > 0.49 ? '#d9cfc309' : '#12101512';
+      for (const offset of [0, -1024]) c.fillRect(x, y + offset, w, h);
     }
-    const pixels = c.getImageData(0, 0, 1024, 1024);
-    for (let i = 0; i < pixels.data.length; i += 4) {
-      const k = (rand() - 0.5) * 39;
-      for (let j = 0; j < 3; j++) pixels.data[i + j] += k;
+    for (const x of [164, 399, 625, 860]) {
+      for (const sign of [-1, 1]) {
+        const center = x + sign * 49;
+        const r = c.createLinearGradient(center - 36, 0, center + 36, 0);
+        r.addColorStop(0, '#100f1600');
+        r.addColorStop(0.5, '#100f163d');
+        r.addColorStop(1, '#100f1600');
+        c.fillStyle = r;
+        c.fillRect(center - 36, 0, 72, 1024);
+      }
     }
-    c.putImageData(pixels, 0, 0);
-    for (const side of [0, 1]) {
+    for (let i = 0; i < 22; i++) {
+      const x = rand() * 1024,
+        y = rand() * 1024;
+      c.beginPath();
+      c.moveTo(x, y);
+      for (let j = 1; j <= 23; j++) c.lineTo(x + j * 2 + rand() * 5, y + j * 4 + rand() * 4);
+      c.strokeStyle = '#1a1a2348';
+      c.lineWidth = rand() * 1.6;
+      c.stroke();
+    }
+    c.fillStyle = '#e1dcd2';
+    for (const x of [275, 509, 743]) {
+      for (const y of [82, 594]) c.fillRect(x, y, 7, 149);
+    }
+    for (let side = 0; side < 2; side++) {
       c.save();
       if (side) {
         c.translate(1024, 1024);
         c.rotate(Math.PI);
       }
-      const g = c.createLinearGradient(0, 0, 200, 0);
-      g.addColorStop(0, '#0c101db0');
-      g.addColorStop(1, '#0b101e00');
-      c.fillStyle = g;
-      c.fillRect(0, 0, 200, 1024);
-      c.fillStyle = '#f3bd54';
-      c.fillRect(37, 0, 7, 1024);
-      c.fillStyle = '#f4f5ec';
-      c.fillRect(11, 0, 4, 1024);
-      for (let j = 0; j < 2; j++) {
-        const y = j * 512;
-        for (const x of [272, 512]) c.fillRect(x, y + 98, 8, 165);
-        c.fillStyle = '#e1e6e9';
-        c.fillRect(44, y + 80, 4, 20);
-        c.fillRect(44, y + 335, 4, 20);
-      }
+      const shade = c.createLinearGradient(0, 0, 151, 0);
+      shade.addColorStop(0, '#100d18d0');
+      shade.addColorStop(0.26, '#17142050');
+      shade.addColorStop(1, '#0b111900');
+      c.fillStyle = shade;
+      c.fillRect(0, 0, 151, 1024);
+      c.fillStyle = '#e2deda';
+      c.fillRect(48, 0, 8, 1024);
+      c.fillStyle = '#939395';
+      c.fillRect(0, 0, 19, 1024);
+      c.fillStyle = '#282833';
+      for (let y = 0; y < 1024; y += 128) c.fillRect(0, y, 19, 2);
+      for (let y = 42; y < 86; y += 4) c.fillRect(2, y, 14, 2);
       c.restore();
     }
+    const pixels = c.getImageData(0, 0, 1024, 1024);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const k = (rand() - 0.5) * 57 + (rand() - 0.5) * 16;
+      const wear = pixels.data[i] > 172 && rand() < 0.16 ? 70 : 0;
+      for (let j = 0; j < 3; j++) pixels.data[i + j] += k - wear;
+    }
+    c.putImageData(pixels, 0, 0);
     if (night) {
       for (let i = 0; i < 60; i++) {
         const x = rand() ** 2 * 240;
@@ -203,6 +230,7 @@ export function asphalt(light: Light) {
     }
   });
   map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 8;
   return map;
 }
 
@@ -225,8 +253,17 @@ export function facade(light: Light, style: number, resort: boolean) {
     for (let y = 0; y < 1024; y += 64) {
       const lit = rand() > 0.55;
       for (let x = 0; x < 512; x += 32) {
-        c.fillStyle = rand() > 0.6 ? '#ffffff16' : '#04081726';
+        c.fillStyle = rand() > 0.64 ? '#f9edda29' : '#04081735';
         c.fillRect(x, y, 32, 64);
+        if (day || rand() > 0.65) {
+          c.fillStyle = rand() > 0.56 ? '#dcd0b154' : '#020e2059';
+          c.fillRect(x + 2, y + 12, 28, rand() ** 2 * 38);
+          c.fillStyle = '#0c152837';
+          c.fillRect(x + 1, y + 55, 30, 9);
+          c.fillRect(x + 15, y + 12, 2, 46);
+          c.fillStyle = '#d0e7f956';
+          c.fillRect(x + 2, y + 17, 1, 46);
+        }
         if (!day && rand() < (lit ? 0.73 : 0.17)) {
           c.fillStyle = ['#ffe1a0', '#f1fbff', '#91d8ff', '#ffb368'][Math.floor(rand() * 4)];
           c.globalAlpha = 0.22 + rand() * 0.77;
@@ -248,5 +285,25 @@ export function facade(light: Light, style: number, resort: boolean) {
     }
   });
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  return tex;
+  const material = new T.MeshPhongMaterial({
+    map: tex,
+    shininess: 18,
+    specular: 0x404047,
+    emissiveMap: tex,
+    emissive: night ? 0xdadada : day ? 0x454545 : 0x808080,
+  });
+  // Keep windows at street scale regardless of the tower's instance height.
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <uv_vertex>',
+      `
+      #include <uv_vertex>
+      vec2 floors = max(vec2(1.),round(vec2(length(instanceMatrix[0].xyz)/1.85,
+        length(instanceMatrix[1].xyz)/3.6)));
+      vMapUv = uv * floors/16.;
+      vEmissiveMapUv = vMapUv;
+    `,
+    );
+  };
+  return material;
 }

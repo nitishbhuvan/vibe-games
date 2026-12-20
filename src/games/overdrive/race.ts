@@ -8,7 +8,7 @@ export type Parts = Record<Upgrade, number>;
 export const costs = [500, 950, 1600];
 export const prizes = [1200, 900, 700, 550, 400, 300];
 export const drivers = [
-  { name: 'You', paint: 0xff4909 },
+  { name: 'You', paint: 0xcf092a },
   { name: 'Rin', paint: 0x177bff },
   { name: 'Jules', paint: 0xffcd18 },
   { name: 'Niko', paint: 0x9a44ff },

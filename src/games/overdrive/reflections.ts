@@ -1,0 +1,105 @@
+import * as T from 'three';
+import type { Light } from './tracks.ts';
+
+// One wide view from under the tarmac supplies both the road and the clear coat.
+// Layer 1 holds the cars and ground so the reflection never samples itself.
+export function makeReflections(light: Light) {
+  const mirror = new T.PerspectiveCamera(102, 1.85, 0.25, 1350);
+  const target = new T.WebGLRenderTarget(640, 352, {
+    generateMipmaps: true,
+    minFilter: T.LinearMipmapLinearFilter,
+    colorSpace: T.SRGBColorSpace,
+  });
+  const projection = new T.Matrix4();
+  const sky = new T.Color(light === 'Day' ? 0xc7dcf3 : light === 'Sunset' ? 0xffba99 : 0x587abb);
+  const normal = new T.Vector3();
+  const forward = new T.Vector3();
+  const offset = new T.Vector3();
+
+  const savedView = new T.Matrix4();
+  let frame = 0;
+  function capture(
+    renderer: T.WebGLRenderer,
+    scene: T.Scene,
+    camera: T.Camera,
+    ground: T.Vector3,
+    grade: number,
+    quality: number,
+  ) {
+    camera.updateMatrixWorld();
+    // On slower GPUs, reuse the street texture and reproject it as the camera turns.
+    if (frame++ % (quality === 1 ? 1 : quality > 0.6 ? 2 : 4)) {
+      projection.multiplyMatrices(savedView, camera.matrixWorld);
+      return;
+    }
+    const width = Math.round(640 * quality);
+    if (target.width !== width) target.setSize(width, Math.round(352 * quality));
+    camera.getWorldDirection(forward);
+    forward.setY(0).normalize();
+    normal.copy(forward).multiplyScalar(-grade).setY(1).normalize();
+    offset.subVectors(camera.position, ground).reflect(normal);
+    mirror.position.copy(ground).add(offset);
+    mirror.lookAt(offset.copy(mirror.position).add(forward).addScaledVector(normal, 0.51));
+    mirror.updateMatrixWorld();
+    savedView.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+    projection.multiplyMatrices(savedView, camera.matrixWorld);
+    renderer.setRenderTarget(target);
+    renderer.render(scene, mirror);
+    renderer.setRenderTarget(null);
+  }
+
+  function coat(material: T.MeshPhongMaterial, surface: 'glass' | 'paint' | 'road' | 'metal') {
+    const road = surface === 'road';
+    material.customProgramCacheKey = () => surface;
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.street = { value: target.texture };
+      shader.uniforms.reflectionProjection = { value: projection };
+      shader.uniforms.skyTint = { value: sky };
+      shader.uniforms.wetness = { value: light === 'Night' ? 0.79 : light === 'Sunset' ? 0.425 : 0.18 };
+      shader.fragmentShader =
+        `
+        uniform sampler2D street;
+        uniform mat4 reflectionProjection;
+        uniform vec3 skyTint;
+        uniform float wetness;
+      ` +
+        shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `
+        vec3 eye = normalize(vViewPosition);
+        vec3 ray = reflect(-eye, normal);
+        float fresnel = pow(1.0 - clamp(dot(normal,eye),0.,1.), 4.0);
+        vec4 projected = reflectionProjection * vec4(ray, 0.);
+        vec2 coord = projected.xy / max(.001,projected.w);
+        float valid = (1. - smoothstep(.72,1.,max(abs(coord.x),abs(coord.y)))) * step(.0,projected.w);
+        vec3 worldRay = inverseTransformDirection(ray, viewMatrix);
+        vec3 outside = mix(vec3(.018,.019,.027), skyTint, smoothstep(-.06,.24,worldRay.y));
+        ${
+          road
+            ? `
+          float grit = texture2D(map,vMapUv).g;
+          coord.y += (grit - .12) * .16;
+          vec3 reflected = textureLod(street, coord*.5+.5, 2.8+grit*3.).rgb;
+          float glaze = wetness * (.09 + fresnel) * (.66 + clamp(grit*3.,0.,.78));
+          outgoingLight += reflected * valid * glaze;
+        `
+            : `
+          // Keep the body colour visible under a following car's headlights.
+          vec3 highlight = reflectedLight.directSpecular;
+          outgoingLight += highlight / (1. + highlight) - highlight;
+          vec3 reflected = mix(outside, textureLod(street, coord*.5+.5, .65).rgb, valid);
+          float gloss = ${surface === 'glass' ? '.31' : surface === 'metal' ? '.58' : '.066'};
+          float intensity = mix(gloss, .94, fresnel);
+          outgoingLight = mix(outgoingLight, reflected * (1. + reflected*.56), intensity);
+        `
+        }
+        #include <opaque_fragment>
+      `,
+        );
+    };
+    return material;
+  }
+  return { capture, coat, dispose: () => target.dispose() };
+}
+
+export type Reflections = ReturnType<typeof makeReflections>;

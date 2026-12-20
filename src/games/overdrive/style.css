@@ -409,43 +409,80 @@
   font-size: clamp(36px, 5cqw, 70px);
 }
 .od-hud {
-  background: linear-gradient(#040a1db3, transparent 23%, transparent 77%, #040a1db3);
-  text-shadow: 0 2px 5px #000b;
-  font-weight: 700;
+  --inset: clamp(12px, 2.55cqw, 38px);
+  --dial: clamp(125px, 16cqw, 246px);
+  background:
+    radial-gradient(ellipse 80% 100% at center, transparent 58%, #10102040),
+    linear-gradient(#07112554, transparent 24%, transparent 76%, #04071554);
+  text-shadow:
+    0 2px 5px #03081398,
+    0 1px 2px #03081366;
 }
 .od-standing,
 .od-pause,
-.od-hud .od-map {
+.od-place {
   position: absolute;
-  top: clamp(12px, 2.4cqw, 38px);
+  top: var(--inset);
 }
 .od-standing {
-  left: var(--gutter);
-  display: grid;
-  gap: 1px;
-  font-size: clamp(14px, 1.8cqw, 24px);
+  left: var(--inset);
 }
-.od-standing strong,
-.od-dials strong {
+.od-readout {
   font: var(--title);
-  font-size: clamp(44px, 5.6cqw, 90px);
+  font-size: clamp(17px, 1.9cqw, 30px);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.38em;
 }
-.od-standing small {
-  font-size: 0.58em;
+.od-readout strong {
+  font: inherit;
+  font-size: 2.23em;
+  letter-spacing: -0.025em;
+  margin-top: -0.09em;
 }
-.od-standing span {
-  font: 600 0.85em var(--font-mono);
+.od-times {
+  display: grid;
+  width: clamp(140px, 15cqw, 238px);
+  margin-top: 0.58em;
+  gap: 1px;
+  font:
+    italic 600 clamp(14px, 1.36cqw, 22px)/1.22 'Barlow Condensed',
+    sans-serif;
+}
+.od-times span {
+  background: linear-gradient(100deg, #08101bc4, #0a112284);
+  padding: 0 0.38em 0.09em;
+  display: flex;
+  justify-content: space-between;
+}
+.od-times b {
+  font-weight: 600;
+}
+.od-place {
+  right: calc(var(--inset) + 58px);
+  text-transform: uppercase;
 }
 .od-pause {
-  right: var(--gutter);
+  right: var(--inset);
+  color: white;
+}
+.od-hud .od-map,
+.od-dials {
+  position: absolute;
+  bottom: var(--inset);
+  border-radius: 50%;
+  width: var(--dial);
+  aspect-ratio: 1;
 }
 .od-hud .od-map {
-  right: calc(var(--gutter) + 54px);
-  width: clamp(98px, 16cqw, 230px);
+  left: var(--inset);
+  overflow: hidden;
+  background: radial-gradient(#07102185, #07102159);
+  border: 2px solid #ffffff52;
+  width: calc(var(--dial) * 0.91);
 }
 .od-count,
-.od-callout,
-.od-dials {
+.od-callout {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -499,36 +536,44 @@
   font-size: clamp(23px, 3.7cqw, 54px);
 }
 .od-dials {
-  right: var(--gutter);
-  left: auto;
-  bottom: 5%;
-  transform: none;
-  text-align: right;
-  font-style: italic;
+  right: var(--inset);
+  font:
+    italic 600 10px 'Barlow Condensed',
+    sans-serif;
+  background: radial-gradient(#080f1a70 23%, #06091840 63%, transparent 70%);
 }
-.od-dials[data-boost='true'] {
-  color: #a3f8ff;
-}
-.od-meter {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: #42edff;
-}
-.od-meter svg {
-  width: 18px;
-}
-.od-meter i {
-  width: clamp(110px, 14cqw, 235px);
-  background: #141b2d;
-  height: 9px;
-  transform: skew(-19deg);
-}
-.od-meter b {
+.od-dials > svg {
   display: block;
-  height: 100%;
-  background: currentColor;
-  transform-origin: left;
+  width: 100%;
+  filter: drop-shadow(0 2px 3px #05061196);
+}
+.od-dials[data-boost='true'] .od-speed {
+  color: #80faff;
+  text-shadow: 0 2px 12px #017ca5;
+}
+.od-speed {
+  position: absolute;
+  right: 6%;
+  bottom: 0;
+  font-size: calc(var(--dial) * 0.095);
+  text-align: right;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.od-speed strong {
+  display: block;
+  font: var(--title);
+  font-size: 3.95em;
+  letter-spacing: -0.025em;
+}
+.od-speed i {
+  opacity: 0.28;
+}
+.od-fuel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(100%);
 }
 .od-pads {
   display: none;
@@ -717,9 +762,6 @@
   .od .od-facts {
     max-width: 73%;
   }
-  .od-hud .od-map {
-    right: 60px;
-  }
 }
 @media (pointer: coarse), (any-pointer: coarse), (max-width: 720px) {
   .od-count span b {
@@ -761,32 +803,33 @@
     background: #ff6127;
     color: #080f1e;
   }
+  .od-hud {
+    --dial: clamp(98px, 15cqw, 164px);
+  }
+  .od-hud .od-map,
   .od-dials {
-    bottom: 98px;
-    right: var(--gutter);
-    font-size: 12px;
-  }
-  .od-dials strong {
-    font-size: 36px;
-  }
-  .od-meter i {
-    width: 88px;
+    bottom: max(106px, calc(env(safe-area-inset-bottom) + 90px));
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .od-race {
     height: calc(100dvh - 6px);
   }
-  .od-dials {
-    bottom: auto;
-    top: 111px;
-    left: var(--gutter);
-    right: auto;
-    text-align: left;
-    transform: none;
+  .od-hud {
+    --inset: 12px;
+    --dial: clamp(86px, 25dvh, 124px);
   }
-  .od-hud .od-map {
-    width: 104px;
+  .od-readout {
+    font-size: 15px;
+  }
+  .od-hud .od-map,
+  .od-dials {
+    bottom: 81px;
+  }
+  .od-times {
+    margin-top: 4px;
+    width: 122px;
+    font-size: 13px;
   }
   .od .od-pad {
     width: clamp(48px, 12cqw, 70px);
@@ -818,8 +861,35 @@
   .od-callout {
     top: 24%;
   }
+  .od-hud {
+    --inset: 11px;
+    --dial: clamp(76px, 21cqw, 102px);
+  }
+  .od-readout {
+    font-size: 14px;
+  }
+  .od-times {
+    font-size: 13px;
+    width: 115px;
+  }
+  .od-place {
+    right: 63px;
+  }
+  .od-hud .od-map,
   .od-dials {
-    bottom: 93px;
+    bottom: max(15%, calc(env(safe-area-inset-bottom) + 98px));
+  }
+  .od-dials text {
+    display: none;
+  }
+  .od-speed {
+    font-size: calc(var(--dial) * 0.104);
+  }
+  .od-count {
+    top: 23%;
+  }
+  .od-count strong {
+    font-size: 62px;
   }
 }
 @media (orientation: portrait) {

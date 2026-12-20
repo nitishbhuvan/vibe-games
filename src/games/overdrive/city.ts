@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type { Reflections } from './reflections.ts';
+import { canopy, hillside, palmLeaves } from './foliage.ts';
 import { asphalt, environment, facade } from './environment.ts';
 import { randomSource, texture } from './paint.ts';
 import { edge, type Frame, type Light, type Track } from './tracks.ts';
@@ -50,8 +52,8 @@ class Streets {
   flush(scene: T.Scene) {
     this.batches.forEach(({ shape, matrices, colors }, mat) => {
       const instances = new T.InstancedMesh(shape, mat, matrices.length);
-      const building = mat instanceof T.MeshBasicMaterial && mat.map?.image.height >= 1024;
-      instances.castShadow = mat === this.solid || building || (shape !== this.cube && !mat.transparent);
+      instances.castShadow =
+        mat === this.solid || mat instanceof T.MeshPhongMaterial || (shape !== this.cube && !mat.transparent);
       instances.receiveShadow = mat === this.solid;
       matrices.forEach((m, i) => {
         instances.setMatrixAt(i, m);
@@ -71,6 +73,7 @@ function ribbon(
   b: number,
   by: number,
   repeat: number,
+  visible?: (distance: number) => boolean,
 ) {
   const pos: number[] = [],
     uv: number[] = [],
@@ -82,7 +85,8 @@ function ribbon(
     pos.push(...position(p, a, ay).toArray(), ...position(p, b, by).toArray());
     uv.push(0, (i / n) * tiles, 1, (i / n) * tiles);
     const j = i * 2;
-    if (i) indices.push(j - 2, j - 1, j, j - 1, j + 1, j);
+    if (i && (!visible || visible(((i - 0.5) / n) * track.length)))
+      indices.push(j - 2, j - 1, j, j - 1, j + 1, j);
   }
   const shape = new T.BufferGeometry();
   shape.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
@@ -91,40 +95,66 @@ function ribbon(
   shape.computeVertexNormals();
   const strip = new T.Mesh(shape, mat);
   strip.receiveShadow = true;
+  strip.layers.set(1);
   scene.add(strip);
 }
 
-function road(scene: T.Scene, track: Track, light: Light, s: Streets) {
+function road(scene: T.Scene, track: Track, light: Light, s: Streets, reflections: Reflections) {
   const night = light === 'Night';
   const map = asphalt(light);
   const material = new T.MeshPhongMaterial({
     map,
-    specular: night ? 0x7789ad : 0x373947,
-    shininess: 21,
+    specular: night ? 0x363648 : 0x5c5450,
+    shininess: night ? 46 : 32,
     emissiveMap: map,
     emissive: night ? 0x454f83 : 0x151515,
     bumpMap: map,
-    bumpScale: 0.023,
+    bumpScale: 0.007,
   });
+  reflections.coat(material, 'road');
   ribbon(scene, track, material, -edge, 0, edge, 0, 20);
-  const wallTex = texture(512, 64, (c) => {
-    c.fillStyle = night ? '#566481' : '#aaacb5';
-    c.fillRect(0, 0, 512, 64);
-    c.fillStyle = '#1c2642';
-    c.fillRect(0, 9, 512, 22);
-    c.fillStyle = night ? '#b8f6ff' : '#fff4da';
-    c.fillRect(0, 10, 380, 5);
-    c.fillStyle = '#ff5524';
-    c.fillRect(392, 9, 115, 21);
-    c.fillStyle = '#12172b66';
-    c.fillRect(0, 48, 512, 16);
-    c.fillRect(0, 0, 3, 64);
-    c.fillRect(251, 0, 3, 64);
+  const rand = randomSource(208);
+  const wallTex = texture(1536, 96, (c) => {
+    c.fillStyle = '#b5b3ad';
+    c.fillRect(0, 0, 1536, 96);
+    for (let i = 0; i < 11500; i++) {
+      c.fillStyle = i % 2 ? '#ffffff1c' : '#110f1820';
+      c.fillRect(rand() * 1536, rand() * 96, 1 + rand() * 2, 1 + rand() * 2);
+    }
+    for (let x = 0; x < 1536; x += 256) {
+      c.fillStyle = '#312e30';
+      c.fillRect(x, 0, 3, 96);
+      c.fillStyle = '#e1ddd6';
+      c.fillRect(x + 4, 0, 2, 96);
+      c.fillStyle = '#5f5c5a';
+      for (const y of [16, 66]) for (const dx of [21, 231]) c.fillRect(x + dx, y, 4, 4);
+      c.fillStyle = '#d99543';
+      c.fillRect(x + 12, 3, 36, 6);
+    }
+    c.fillStyle = '#143047';
+    c.fillRect(512, 0, 512, 96);
+    c.fillStyle = '#fa4c20';
+    c.fillRect(512, 0, 14, 96);
+    c.fillRect(1010, 0, 14, 96);
+    c.textAlign = 'center';
+    c.font = 'italic 900 54px Arial';
+    c.fillStyle = '#f0f1f6';
+    c.fillText('OVERDRIVE', 768, 69);
+    const grime = c.createLinearGradient(0, 0, 0, 96);
+    grime.addColorStop(0, '#ffffff39');
+    grime.addColorStop(0.25, '#15121604');
+    grime.addColorStop(0.8, '#14111945');
+    grime.addColorStop(1, '#0b0a10ad');
+    c.fillStyle = grime;
+    c.fillRect(0, 0, 1536, 96);
   });
   wallTex.wrapS = T.RepeatWrapping;
   wallTex.matrixAutoUpdate = false;
-  wallTex.matrix.set(0, 1, 0, 1, 0, 0, 0, 0, 1);
-  const wall = surface(wallTex);
+  const wall = (side: number) => {
+    const map = wallTex.clone();
+    map.matrix.set(0, -side, 0, 1, 0, 0, 0, 0, 1);
+    return new T.MeshLambertMaterial({ map, side: T.DoubleSide });
+  };
   const pad = surface(
     texture(128, 256, (c) => {
       c.fillStyle = '#08638c';
@@ -149,7 +179,7 @@ function road(scene: T.Scene, track: Track, light: Light, s: Streets) {
   }
   for (const side of [-1, 1]) {
     const sideX = side * edge;
-    ribbon(scene, track, wall, sideX, -0.04, sideX, 0.92, 10);
+    ribbon(scene, track, wall(side), sideX, -0.04, sideX, 0.92, 24);
     ribbon(
       scene,
       track,
@@ -276,7 +306,10 @@ function suspension(s: Streets, track: Track, d: number) {
   for (const side of [-1, 1]) {
     const x = side * 10.8;
     s.put(s.solid, position(p, x, 13), 1.65, 48, 2.2, angle(p), 0xc6c8da);
-    s.put(s.lit, position(p, x - side * 0.84, 19), 0.1, 36, 2.2, angle(p), 0x7deaff);
+    for (const y of [4, 14, 32, 36.75]) {
+      s.put(s.solid, position(p, x, y), 2, 0.49, 2.5, angle(p), 0x4e5869);
+    }
+    s.put(s.lit, position(p, x - side * 0.84, 19), 0.1, 36, 2.2, angle(p), 0xbceaff);
     s.put(s.lit, position(p, x, 37), 1.4, 0.4, 2.2, angle(p), 0xff3244);
     for (let j = -70; j <= 70; j += 10) {
       if (j)
@@ -289,36 +322,39 @@ function suspension(s: Streets, track: Track, d: number) {
         );
     }
   }
-  for (const y of [14, 32]) s.put(s.solid, position(p, 0, y), 21.6, 2, 2.1, angle(p), 0xd2d7e5);
+  for (const y of [14, 32]) {
+    s.put(s.solid, position(p, 0, y), 21.6, 1.85, 1.85, angle(p), 0x8e949e);
+    for (const dy of [-0.91, 0.91])
+      s.put(s.solid, position(p, 0, y + dy), 21.6, 0.14, 2.24, angle(p), 0xd2d7e5);
+    for (let x = -9; x <= 9; x += 1.5) s.put(s.solid, position(p, x, y), 0.1, 1.85, 2.04, angle(p), 0xa6adbb);
+  }
 }
 
-export function makeCity(scene: T.Scene, track: Track, light: Light, glow: T.Texture) {
+export function makeCity(
+  scene: T.Scene,
+  track: Track,
+  light: Light,
+  glow: T.Texture,
+  reflections: Reflections,
+) {
   const { city } = track.layout;
   const tokyo = city === 'Tokyo',
     miami = city === 'Miami',
     night = light === 'Night';
-  const centre = new T.Box3()
-    .setFromPoints(track.frames.map((p) => position(p)))
-    .getCenter(new T.Vector3());
-  const sky = environment(scene, light, miami ? -0.36 : 0.29, centre);
+  const centre = new T.Box3().setFromPoints(track.frames.map((p) => position(p))).getCenter(new T.Vector3());
+  const world = environment(scene, light, miami ? -0.29 : 0.18, centre);
   const rand = randomSource(track.length);
   const s = new Streets();
-  road(scene, track, light, s);
-  const facades = [0, 1, 2].map((i) => surface(facade(light, i, !tokyo)));
-  const leaves = new T.MeshLambertMaterial({ side: T.DoubleSide });
-  const frond = new T.BufferGeometry();
-  frond.setAttribute(
-    'position',
-    new T.Float32BufferAttribute(
-      [
-        0, 0, 0, 1.6, 0.9, -0.6, 1.6, 1.2, 0, 1.6, 0.9, 0.6, 3.1, 0.62, -0.39, 3.1, 0.78, 0, 3.1, 0.62,
-        0.39, 4.1, -0.62, 0,
-      ],
-      3,
-    ),
-  );
-  frond.setIndex([0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2, 2, 5, 6, 2, 6, 3, 4, 7, 5, 5, 7, 6]);
-  frond.computeVertexNormals();
+  road(scene, track, light, s, reflections);
+  const facades = [0, 1, 2].map((i) => facade(light, i, !tokyo));
+  const { material: leaves, frond } = palmLeaves();
+  const tree = canopy(light);
+  const plane = new T.PlaneGeometry();
+  function plant(base: T.Vector3, height: number, width: number, yaw: number) {
+    const pos = base.clone().addScaledVector(up, height * 0.5);
+    const color = rand() > 0.5 ? 0xb3c6b5 : 0xfff4d4;
+    for (const angle of [yaw, yaw + Math.PI * 0.5]) s.put(tree, pos, width, height, 1, angle, color, plane);
+  }
   function palm(base: T.Vector3) {
     const crown = base.clone().add(new T.Vector3(rand() * 1.5, 7 + rand() * 5, 0));
     s.beam(s.solid, base, crown, 0.34, 0x80644b);
@@ -330,11 +366,45 @@ export function makeCity(scene: T.Scene, track: Track, light: Light, glow: T.Tex
         0.4 + rand() * 1.6,
         1,
         0.63 * j + rand() * 0.3,
-        j % 2 ? 0x377040 : 0x599040,
+        j % 2 ? 0x567a36 : 0x96ac4d,
         frond,
       );
   }
 
+  const flag = surface(
+    texture(128, 384, (c) => {
+      c.fillStyle = tokyo ? '#142947' : miami ? '#02728d' : '#1645a7';
+      c.fillRect(0, 0, 128, 384);
+      c.fillStyle = '#ff6125';
+      c.fillRect(0, 0, 128, 55);
+      c.fillStyle = 'white';
+      c.translate(80, 360);
+      c.rotate(-Math.PI / 2);
+      c.font = 'italic 900 42px Arial';
+      c.fillText('OVERDRIVE', 0, 0, 288);
+    }),
+  );
+  const fence = new T.MeshLambertMaterial({
+    side: T.DoubleSide,
+    transparent: true,
+    depthWrite: false,
+    map: texture(256, 128, (c) => {
+      c.strokeStyle = '#464a52aa';
+      c.lineWidth = 1.4;
+      for (let x = -128; x < 384; x += 12) {
+        c.beginPath();
+        c.moveTo(x, 0);
+        c.lineTo(x + 128, 128);
+        c.moveTo(x, 0);
+        c.lineTo(x - 128, 128);
+        c.stroke();
+      }
+      c.fillStyle = '#595a58';
+      c.fillRect(0, 0, 4, 128);
+      c.fillRect(0, 0, 256, 3);
+      c.fillRect(0, 117, 256, 3);
+    }),
+  });
   const signs = tokyo
     ? [billboard('TOKYO', '#ff5296'), billboard('高速', '#72f5ff'), billboard('APEX', '#fff9dc')]
     : [billboard(city.toUpperCase(), '#ff9086'), billboard('RACING', '#5efff1')];
@@ -347,7 +417,7 @@ export function makeCity(scene: T.Scene, track: Track, light: Light, glow: T.Tex
           c.translate(256, 0);
           c.scale(-1, 1);
         }
-        c.strokeStyle = '#ffbc32';
+        c.strokeStyle = '#ff7519';
         c.lineWidth = 23;
         for (let x = 0; x < 240; x += 82) {
           c.beginPath();
@@ -366,9 +436,23 @@ export function makeCity(scene: T.Scene, track: Track, light: Light, glow: T.Tex
     depthWrite: false,
     side: T.DoubleSide,
   });
-  const plane = new T.PlaneGeometry();
-  const stone = new T.MeshLambertMaterial();
-  const rock = new T.DodecahedronGeometry(1, 0);
+  const cliffs = city === 'Monaco' ? hillside() : undefined;
+  const rock = new T.SphereGeometry(1, 36, 18);
+  if (cliffs) {
+    const vertices = rock.attributes.position;
+    const v = new T.Vector3();
+    for (let i = 0; i < vertices.count; i++) {
+      v.fromBufferAttribute(vertices, i);
+      const { x, y, z } = v;
+      const r =
+        1 +
+        0.035 * Math.sin(17 * x + 2 * z) +
+        0.086 * Math.cos(6 * y - 7 * x + 2 * z) +
+        0.025 * Math.sin(23 * z + 14 * y);
+      vertices.setXYZ(i, x * r, y * r, z * r);
+    }
+    rock.computeVertexNormals();
+  }
   const shore = track.layout.points[2][0] > 0 ? -1 : 1;
   const seaSide = (d: number, side: number) =>
     side === shore &&
@@ -457,10 +541,10 @@ export function makeCity(scene: T.Scene, track: Track, light: Light, glow: T.Tex
           );
         }
       }
-      if (!tokyo && !miami) {
+      if (cliffs) {
         const rockBase = position(p, side * (130 + rand() * 105));
         if (!nearRoad(rockBase, 99))
-          s.put(stone, rockBase, 84, 60 + rand() * 125, 84, yaw, rand() > 0.5 ? 0x657455 : 0x777967, rock);
+          s.put(cliffs, rockBase, 84, 60 + rand() * 125, 84, yaw, rand() > 0.5 ? 0xc2d5ac : 0xf4efdf, rock);
       }
     }
   }
@@ -481,29 +565,67 @@ export function makeCity(scene: T.Scene, track: Track, light: Light, glow: T.Tex
       s.put(s.lit, p.clone().addScaledVector(up, 4), 64, 0.88, 36, 0, 0xffd18c);
       building(p, 20 + rand() * 12, height, 0);
     }
-  } else if (!miami) {
+  } else if (cliffs) {
     for (let i = 0; i < 29; i++) {
       const p = new T.Vector3(shore * (160 + rand() * 100), -4, -520 + i * 19);
       if (nearRoad(p, 120)) continue;
-      s.put(stone, p, 90, rand() * 95 + 44, 97, rand(), i % 3 ? 0x657656 : 0x908885, rock);
+      s.put(cliffs, p, 90, rand() * 95 + 44, 97, rand(), i % 3 ? 0xeaf2dc : 0xf6e6d7, rock);
       building(p.clone().add(new T.Vector3(-shore * 90, 0, 0)), 21, 22 + rand() * 24, 0);
     }
   }
   if (miami || tokyo) suspension(s, track, 106);
+  // Follow the same road sections as the barriers so the pavement doesn't
+  // poke through the asphalt on the inside of steep bends.
+  const pavement = new T.MeshLambertMaterial({ color: 0x60616a, side: T.DoubleSide });
+  for (const side of [-1, 1]) {
+    const inland = (d: number) => !seaSide(d, side);
+    ribbon(scene, track, pavement, side * 9.5, -0.05, side * 22.5, -0.05, 12, inland);
+    ribbon(scene, track, pavement, side * 22.5, -0.05, side * 22.5, -8, 12, inland);
+    if (miami) {
+      const sand = new T.MeshLambertMaterial({ color: 0xcbbda1, side: T.DoubleSide });
+      ribbon(scene, track, sand, side * 9.5, -0.05, side * 18.5, -0.05, 12, (d) => seaSide(d, side));
+      ribbon(scene, track, sand, side * 18.5, -0.05, side * 18.5, -8, 12, (d) => seaSide(d, side));
+    }
+  }
   for (let d = 0; d < track.length; d += 12) {
     const p = track.at(d),
       yaw = angle(p);
     for (const side of [-1, 1]) {
       if (!seaSide(d, side)) {
-        s.put(s.solid, position(p, side * 16, -4.2), 13, 8.3, 17, yaw, 0x60616a);
         if (!tokyo && d % 24 === 0) palm(position(p, side * 14, -0.7));
-        else if (!tokyo) s.put(stone, position(p, side * 15, 1), 3, 2.1, 5, yaw, 0x436444, rock);
+        if (!miami || d % 36 === 0) {
+          const h = 8 + rand() * 7;
+          plant(position(p, side * (14 + rand() * 4), -0.5), h, h * (0.69 + rand() * 0.37), yaw);
+        }
+        for (const t of [-3, 3]) plant(position(track.at(d + t), side * 13.6, -1.3), 4 + rand() * 2, 7, yaw);
       } else if (miami) {
-        s.put(s.solid, position(p, side * 14, -3), 9, 5.9, 16, yaw, 0xcbbda1);
         palm(position(p, side * 14, -0.7));
       }
+      if (!seaSide(d, side) && (d < 80 || d > track.length - 75 || Math.abs(p.turn) > 0.006)) {
+        for (const delta of [-4, 0, 4]) {
+          const f = track.at(d + delta);
+          s.put(fence, position(f, side * 9.39, 1.91), 4.1, 2.04, 1, angle(f) + Math.PI / 2, white, plane);
+        }
+      }
+      if (d % 60 === 12 && (d < 80 || !seaSide(d, side))) {
+        const pole = track.at(d + 6);
+        const flagAngle = angle(pole) - side * 0.85;
+        s.put(s.solid, position(pole, side * 10.16, 3.23), 0.081, 6.46, 0.081, angle(pole), 0x424951);
+        s.put(
+          flag,
+          position(pole, side * 10.16, 4.58).add(
+            new T.Vector3(side * 0.688, 0, 0).applyAxisAngle(up, flagAngle),
+          ),
+          1.36,
+          4.08,
+          1,
+          flagAngle,
+          white,
+          plane,
+        );
+      }
       if (side * p.turn < -0.007) {
-        s.put(arrows[side < 0 ? 1 : 0], position(p, side * 9.6, 1.91), 4.4, 2.05, 0.22, yaw - side * 0.78);
+        s.put(arrows[side < 0 ? 1 : 0], position(p, side * 9.6, 2.26), 5.5, 2.61, 0.22, yaw - side * 0.78);
       }
       if (d % 36 !== 0 || d === 0) continue;
       s.put(s.solid, position(p, side * 9.61, 4.5), 0.14, 9, 0.14, yaw, 0x53627a);
@@ -531,5 +653,5 @@ export function makeCity(scene: T.Scene, track: Track, light: Light, glow: T.Tex
         s.put(s.lit, position(p, sign * 6.2, 7.39), 0.3, 0.2, 4.87, yaw, night ? 0x82f9ff : 0xffe4ba);
     }
   s.flush(scene);
-  return sky;
+  return world;
 }

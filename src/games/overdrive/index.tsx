@@ -27,6 +27,7 @@ import { costs, prizes, tank, timeLabel, topSpeed, upgrades, type Race } from '.
 import { buy, loadProfile, reward, saveProfile } from './profile.ts';
 import { ignition } from './sound.ts';
 import { Event, Instructions, MiniMap } from './Event.tsx';
+import '@fontsource/barlow-condensed/latin-600-italic.css';
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './style.css';
 
@@ -82,7 +83,7 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
   const [page, setPage] = useState<Page>('select');
   const [city, choose] = useState(0);
   const [route, setRoute] = useState(0);
-  const [time, selectTime] = useState<Light | 'Random'>('Night');
+  const [time, selectTime] = useState<Light | 'Random'>('Day');
   const [event, startEvent] = useState<{ light: Light; id: number }>({ light: 'Night', id: 0 });
   const [result, setResult] = useState<Result>();
   const [profile, setProfile] = useState(loadProfile);
@@ -159,6 +160,7 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
           track={track}
           light={event.light}
           parts={profile.parts}
+          best={profile.best[name]}
           muted={!!isMuted}
           audio={sound}
           finish={finish}
