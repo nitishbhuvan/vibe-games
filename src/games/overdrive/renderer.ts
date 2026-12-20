@@ -4,7 +4,7 @@ import { makeCar } from './car.ts';
 import { makeCity, position } from './city.ts';
 import { bloom } from './paint.ts';
 import { makeReflections } from './reflections.ts';
-import { frameBudget, presets, type Quality } from './graphics.ts';
+import { frameBudget, mobilePresets, presets, renderRatio, type Quality } from './graphics.ts';
 import type { Race } from './race.ts';
 import { clamp, wrap, type Light } from './tracks.ts';
 
@@ -31,11 +31,12 @@ function disposeScene(scene: T.Scene) {
 
 export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, quality: Quality) {
   const preset = presets[quality];
-  const budget = frameBudget(quality);
+  const mobile = matchMedia('(pointer: coarse) and (hover: none)').matches ? mobilePresets[quality] : null;
+  const budget = frameBudget(quality, !!mobile);
   const performanceMode = quality === 'Performance';
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: quality === 'High',
+    antialias: !!mobile || quality === 'High',
     alpha: false,
     powerPreference: 'high-performance',
   });
@@ -49,9 +50,9 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, qu
   camera.layers.enable(1);
   const glow = bloom();
   const reflections = makeReflections(light, quality);
-  const { sky, shadow } = makeCity(scene, race.track, light, glow, reflections, quality);
+  const { sky, shadow } = makeCity(scene, race.track, light, glow, reflections, quality, !!mobile);
   const models = race.cars.map((car, i) => {
-    const model = makeCar(car.paint, reflections, glow, i, light, performanceMode);
+    const model = makeCar(car.paint, reflections, glow, i, light, performanceMode, mobile?.detailRange);
     scene.add(model.group);
     return model;
   });
@@ -86,9 +87,7 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, qu
   const resize = () => {
     const w = Math.max(canvas.clientWidth, 1),
       h = Math.max(canvas.clientHeight, 1);
-    renderer.setPixelRatio(
-      budget.resolution * Math.min(devicePixelRatio, 1.65, Math.sqrt(1900000 / (w * h))),
-    );
+    renderer.setPixelRatio(renderRatio(w, h, devicePixelRatio, budget.resolution, mobile?.pixels));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -109,6 +108,7 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, qu
       const gap = wrap(car.distance - player.distance + 25, track.length) - 25;
       model.group.visible = !i || (!car.finished && gap > -7 && gap < preset.rivalRange);
       if (!model.group.visible) return;
+      model.updateDetail?.(gap);
       model.group.position.copy(position(p, car.lane, 0.015));
       const heading = Math.atan2(-p.rz, p.rx);
       const grade = p.grade / clamp(1 - p.turn * car.lane, 0.65, 1.35);

@@ -1,14 +1,19 @@
 // Run with node --experimental-strip-types --test tests/overdrive.test.mjs on Node 22.6+.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Texture } from 'three';
+import { makeCar } from '../src/games/overdrive/car.ts';
+import { makeReflections } from '../src/games/overdrive/reflections.ts';
 import { Race, controls, costs, tank, topSpeed } from '../src/games/overdrive/race.ts';
 import { layouts, makeTrack, laps, limit } from '../src/games/overdrive/tracks.ts';
 import { buy, reward } from '../src/games/overdrive/profile.ts';
 import {
   frameBudget,
   loadGraphics,
+  mobilePresets,
   presets,
   qualities,
+  renderRatio,
   saveGraphics,
 } from '../src/games/overdrive/graphics.ts';
 import { writeSaved } from '../src/utils/storage.ts';
@@ -27,27 +32,67 @@ test('graphics default to Performance and remember valid settings', () => {
   assert.deepEqual(loadGraphics(), choice);
 });
 
+test('mobile rendering preserves sharpness while desktop keeps its original pixel ratios', () => {
+  const { scale, pixels } = mobilePresets.Performance;
+  const phone = renderRatio(390, 650, 2, scale, pixels);
+  assert.equal(Math.floor(390 * phone), 566);
+  assert.equal(Math.floor(650 * phone), 943);
+  assert.equal(renderRatio(320, 480, 1, 0.66, pixels), 1);
+  assert.ok(renderRatio(1600, 1200, 2, scale, pixels) ** 2 * 1600 * 1200 <= pixels + 1);
+  for (const quality of qualities) {
+    const desktop = presets[quality].scale;
+    assert.equal(renderRatio(1024, 576, 1, desktop), desktop);
+    assert.equal(renderRatio(390, 650, 2, desktop), desktop * 1.65);
+  }
+});
+
+test('mobile rivals simplify beyond the detail range and switch back without flicker', () => {
+  const args = [0xf91100, makeReflections('Day', 'Performance'), new Texture(), 2, 'Day', true];
+  const desktop = makeCar(...args);
+  const mobile = makeCar(...args, 10);
+  const triangles = (model) => {
+    let total = 0;
+    model.group.traverseVisible((obj) => {
+      if (obj.isMesh) total += (obj.geometry.index?.count ?? obj.geometry.attributes.position.count) / 3;
+    });
+    return total;
+  };
+  assert.equal(desktop.updateDetail, undefined);
+  const full = triangles(desktop);
+  mobile.updateDetail(9);
+  assert.equal(triangles(mobile), full);
+  mobile.updateDetail(11);
+  const distant = triangles(mobile);
+  assert.ok(distant > 0 && distant < full / 5);
+  mobile.updateDetail(9);
+  assert.equal(triangles(mobile), distant);
+  mobile.updateDetail(7);
+  assert.equal(triangles(mobile), full);
+});
+
 test('each preset reduces resolution under load and recovers after sustained smooth frames', () => {
   assert.deepEqual(qualities, ['Performance', 'Balanced', 'High']);
-  for (const quality of qualities) {
-    const { scale, floor } = presets[quality];
-    const budget = frameBudget(quality);
-    const run = (fps, frames) => {
-      for (let frame = 0; frame < frames; frame++) budget.sample(1 / fps);
-    };
-    assert.equal(budget.resolution, scale);
-    run(48, 40);
-    assert.equal(budget.resolution, scale);
-    run(48, 40);
-    assert.ok(budget.resolution < scale);
-    run(30, 150);
-    assert.equal(budget.resolution, floor);
-    assert.equal(budget.fps, 30);
-    run(60, 120);
-    assert.equal(budget.resolution, floor);
-    run(120, 3600);
-    assert.equal(budget.fps, 120);
-    assert.equal(budget.resolution, scale);
+  for (const settings of [presets, mobilePresets]) {
+    for (const quality of qualities) {
+      const { scale, floor } = settings[quality];
+      const budget = frameBudget(quality, settings === mobilePresets);
+      const run = (fps, frames) => {
+        for (let frame = 0; frame < frames; frame++) budget.sample(1 / fps);
+      };
+      assert.equal(budget.resolution, scale);
+      run(48, 40);
+      assert.equal(budget.resolution, scale);
+      run(48, 40);
+      assert.ok(budget.resolution < scale);
+      run(30, 150);
+      assert.equal(budget.resolution, floor);
+      assert.equal(budget.fps, 30);
+      run(60, 120);
+      assert.equal(budget.resolution, floor);
+      run(120, 3600);
+      assert.equal(budget.fps, 120);
+      assert.equal(budget.resolution, scale);
+    }
   }
 });
 

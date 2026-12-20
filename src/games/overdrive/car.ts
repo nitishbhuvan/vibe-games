@@ -36,7 +36,7 @@ function symmetric(half: Point[]) {
   );
 }
 
-function coachwork() {
+function coachwork(compact = false) {
   // z, half width, shoulder height, deck height, corner setback
   const rings = [
     [-2.28, 0.74, 0.44, 0.45, -0.04],
@@ -81,10 +81,71 @@ function coachwork() {
       point(0, deck + 0.013),
     ]);
   });
+  if (compact) {
+    // Keep the wheel arches and both ends of the car, but skip the narrow trim strips.
+    const sections = [0, 2, 4, 6, 9, 11, 13, 15].map((i) => rings[i].filter((_, j) => j % 4 === 0));
+    rings.splice(0, rings.length, ...sections);
+  }
   const cap = (ring: Point[], z: number) => ring.map(([x, y]): Point => [x * 0.002, 0.52 + y * 0.002, z]);
   // Duplicate the rim so normals on the rear panel don't interpolate across the corner.
   const rear = rings.at(-1)!.map(([x, y, z]): Point => [x, y, z]);
   return skin([cap(rings[0], -2.28), ...rings, rear, cap(rear, 2.273)]);
+}
+
+// A distant opponent is one opaque draw. Bake broad highlights into vertex
+// colors and keep the lamps, spoiler and wheel silhouette readable at racing speed.
+function distantCar(paint: number, wing: boolean, light: Light) {
+  const pieces: T.BufferGeometry[] = [];
+  const shade = light === 'Night' ? 0.54 : light === 'Sunset' ? 0.8 : 1;
+  function add(shape: T.BufferGeometry, color: number, lit = false) {
+    const geo = shape.toNonIndexed();
+    geo.deleteAttribute('uv');
+    const normals = geo.getAttribute('normal');
+    const colors = new Float32Array(normals.count * 3);
+    const tint = new T.Color(color);
+    for (let i = 0; i < normals.count; i++) {
+      const strength = lit ? 1 : shade * (0.52 + 0.44 * normals.getY(i) + 0.12 * normals.getX(i));
+      colors[i * 3] = tint.r * strength;
+      colors[i * 3 + 1] = tint.g * strength;
+      colors[i * 3 + 2] = tint.b * strength;
+    }
+    geo.setAttribute('color', new T.BufferAttribute(colors, 3));
+    geo.deleteAttribute('normal');
+    pieces.push(geo);
+    shape.dispose();
+  }
+  function box(color: number, w: number, h: number, d: number, x: number, y: number, z: number, lit = false) {
+    add(new T.BoxGeometry(w, h, d).translate(x, y, z), color, lit);
+  }
+  add(coachwork(true), paint);
+  const cabin = (z: number, width: number, height: number): Point[] =>
+    symmetric([
+      [0.86, 0.72, z],
+      [width, height, z],
+      [0, height + 0.038, z],
+    ]);
+  add(
+    skin([cabin(-1.25, 0.85, 0.75), cabin(-0.6, 0.68, 1.28), cabin(0.65, 0.7, 1.3), cabin(1.7, 0.8, 0.91)]),
+    0x516278,
+  );
+  box(paint, 1.4, 0.055, 1.25, 0, 1.32, 0.025);
+  const trim = 0x10121b;
+  box(paint, 1.88, 0.29, 0.15, 0, 0.36, 2.22);
+  box(trim, 1.78, 0.26, 0.1, 0, 0.62, 2.27);
+  box(trim, 1.82, 0.13, 0.16, 0, 0.2, 2.23);
+  box(0xb4bac6, 0.44, 0.14, 0.04, 0, 0.63, 2.32);
+  for (const side of [-1, 1]) {
+    box(0xff1524, 0.56, 0.11, 0.055, side * 0.62, 0.64, 2.32, true);
+    for (const z of [-1.41, 1.43]) {
+      const wheel = new T.CylinderGeometry(0.37, 0.37, 0.3, 8);
+      add(wheel.rotateZ(Math.PI / 2).translate(side * 0.94, 0.365, z), trim);
+    }
+    if (wing) box(trim, 0.045, 0.25, 0.09, side * 0.54, 1, 2.02);
+  }
+  if (wing) box(trim, 1.98, 0.06, 0.24, 0, 1.13, 2.035);
+  const geometry = mergeGeometries(pieces);
+  pieces.forEach((part) => part.dispose());
+  return new T.Mesh(geometry, new T.MeshBasicMaterial({ vertexColors: true }));
 }
 
 function glazing(z: number, w: number, h: number, sag: number) {
@@ -177,6 +238,7 @@ export function makeCar(
   index: number,
   light: Light,
   performanceMode: boolean,
+  detailRange?: number,
 ) {
   const player = index === 0;
   const detailed = player && !performanceMode;
@@ -377,6 +439,20 @@ export function makeCar(
     parts.forEach((part) => part.dispose());
   }
 
+  let updateDetail: ((gap: number) => void) | undefined;
+  if (!player && detailRange !== undefined) {
+    const near = new T.Group();
+    near.add(...group.children.slice());
+    const far = distantCar(color, index % 2 === 0, light);
+    far.visible = false;
+    group.add(near, far);
+    // Leave a two-metre margin so a close battle doesn't flicker between meshes.
+    updateDetail = (gap) => {
+      far.visible = gap > detailRange - (far.visible ? 2 : 0);
+      near.visible = !far.visible;
+    };
+  }
+
   // Project the bonnet, deck and roof along the sun vector in local road space.
   // A single transparent plane combines that silhouette with the contact patch.
   const shadowOffset = new T.Vector2();
@@ -466,5 +542,5 @@ export function makeCar(
     }
   }
   group.traverse((object) => object.layers.set(1));
-  return { group, tail, pool, flames, shadowOffset, shadow };
+  return { group, tail, pool, flames, shadowOffset, shadow, updateDetail };
 }

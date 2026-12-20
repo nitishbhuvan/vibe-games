@@ -28,10 +28,29 @@ export const presets = {
   High: { scale: 1, floor: 0.76, shadowSize: 2048, buildingRows: 3, rivalRange: 340 },
 };
 
+// Only use these on touch-first devices. A narrow desktop window keeps its usual renderer.
+export const mobilePresets = {
+  Performance: { scale: 0.88, floor: 0.66, facadeScale: 0.5, detailRange: 10, pixels: 1000000 },
+  Balanced: { scale: 0.94, floor: 0.74, facadeScale: 0.75, detailRange: 20, pixels: 1450000 },
+  High: { scale: 1, floor: 0.82, facadeScale: 1, detailRange: 36, pixels: 1900000 },
+};
+
+export function renderRatio(
+  width: number,
+  height: number,
+  dpr: number,
+  scale: number,
+  mobilePixels?: number,
+) {
+  const base = Math.min(dpr, 1.65, Math.sqrt(1900000 / (width * height)));
+  if (!mobilePixels) return scale * base;
+  return Math.min(Math.sqrt(mobilePixels / (width * height)), Math.max(1, scale * base));
+}
+
 // Sample real frame intervals, independently of the capped physics timestep.
 // Downshift quickly, but wait for sustained headroom before trying more pixels.
-export function frameBudget(quality: Quality) {
-  const { scale, floor } = presets[quality];
+export function frameBudget(quality: Quality, mobile = false) {
+  const { scale, floor } = mobile ? mobilePresets[quality] : presets[quality];
   let frames = 0,
     elapsed = 0,
     slow = 0,

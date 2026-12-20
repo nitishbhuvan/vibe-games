@@ -240,11 +240,12 @@ export function asphalt(light: Light) {
   return map;
 }
 
-export function facade(light: Light, style: number, resort: boolean) {
+export function facade(light: Light, style: number, resort: boolean, scale = 1, prelit = false) {
   const rand = randomSource(80 + style);
   const night = light === 'Night',
     day = light === 'Day';
-  const tex = texture(512, 1024, (c) => {
+  const tex = texture(512 * scale, 1024 * scale, (c) => {
+    c.scale(scale, scale);
     const g = c.createLinearGradient(0, 0, 0, 1024);
     g.addColorStop(0, night ? '#233355' : day ? '#9cc5df' : '#d1a6a9');
     g.addColorStop(0.6, night ? '#131c33' : day ? '#526f8d' : '#675c79');
@@ -291,13 +292,17 @@ export function facade(light: Light, style: number, resort: boolean) {
     }
   });
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  const material = new T.MeshPhongMaterial({
-    map: tex,
-    shininess: 18,
-    specular: 0x404047,
-    emissiveMap: tex,
-    emissive: night ? 0xdadada : day ? 0x454545 : 0x808080,
-  });
+  // Performance uses the light and shade painted into the windows, with a
+  // per-face tint to separate neighboring walls without per-pixel specular lighting.
+  const material = prelit
+    ? new T.MeshBasicMaterial({ map: tex })
+    : new T.MeshPhongMaterial({
+        map: tex,
+        shininess: 18,
+        specular: 0x404047,
+        emissiveMap: tex,
+        emissive: night ? 0xdadada : day ? 0x454545 : 0x808080,
+      });
   // Keep windows at street scale regardless of the tower's instance height.
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
@@ -307,9 +312,17 @@ export function facade(light: Light, style: number, resort: boolean) {
       vec2 floors = max(vec2(1.),round(vec2(length(instanceMatrix[0].xyz)/1.85,
         length(instanceMatrix[1].xyz)/3.6)));
       vMapUv = uv * floors/16.;
-      vEmissiveMapUv = vMapUv;
+      ${prelit ? '' : 'vEmissiveMapUv = vMapUv;'}
     `,
     );
+    if (prelit) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <color_vertex>',
+        `#include <color_vertex>
+        vec3 face = normalize(mat3(instanceMatrix) * normal);
+        vColor.rgb *= .74 + .26 * dot(face, vec3(.6,.48,.64));`,
+      );
+    }
   };
   return material;
 }

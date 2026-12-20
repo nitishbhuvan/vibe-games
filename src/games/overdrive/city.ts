@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Reflections } from './reflections.ts';
-import { presets, type Quality } from './graphics.ts';
+import { mobilePresets, presets, type Quality } from './graphics.ts';
 import { canopy, hillside, palmLeaves } from './foliage.ts';
 import { asphalt, environment, facade } from './environment.ts';
 import { randomSource, texture } from './paint.ts';
@@ -50,7 +50,8 @@ class Streets {
     this.put(material, a.clone().lerp(b, 0.5), diameter, diff.length(), diameter, 0, color, this.cube, q);
   }
 
-  flush(scene: T.Scene) {
+  flush(scene: T.Scene, mobile: boolean) {
+    const filters: ((frustum: T.Frustum | null) => void)[] = [];
     this.batches.forEach(({ shape, matrices, colors }, mat) => {
       const instances = new T.InstancedMesh(shape, mat, matrices.length);
       instances.castShadow =
@@ -61,8 +62,56 @@ class Streets {
         instances.setColorAt(i, new T.Color(colors[i]));
       });
       scene.add(instances);
+      if (mobile && matrices.length > 10) filters.push(filterInstances(instances, matrices));
     });
+    if (filters.length) {
+      const frustum = new T.Frustum();
+      const clip = new T.Matrix4();
+      // Three calls this before collecting objects, separately for the mirror and main camera.
+      // The static shadow pass needs every caster, including those behind the camera.
+      scene.onBeforeRender = (renderer, _scene, camera) => {
+        const all = renderer.shadowMap.enabled && renderer.shadowMap.needsUpdate;
+        frustum.setFromProjectionMatrix(
+          clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+        );
+        for (const filter of filters) filter(all ? null : frustum);
+      };
+    }
   }
+}
+
+// City meshes are static and sit at the scene root. Keep one draw per material
+// and pack visible instances into its buffer, reusing unchanged slots across frames.
+function filterInstances(mesh: T.InstancedMesh, matrices: T.Matrix4[]) {
+  const colors = mesh.instanceColor!;
+  const paint = matrices.map((_, i) => new T.Color().fromBufferAttribute(colors, i));
+  mesh.geometry.computeBoundingSphere();
+  const bounds = matrices.map((matrix) => mesh.geometry.boundingSphere!.clone().applyMatrix4(matrix));
+  const slots = matrices.map((_, i) => i);
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  colors.setUsage(T.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  return (frustum: T.Frustum | null) => {
+    let count = 0;
+    let first = bounds.length;
+    for (let i = 0; i < bounds.length; i++) {
+      if (frustum && !frustum.intersectsSphere(bounds[i])) continue;
+      if (slots[count] !== i) {
+        first = Math.min(first, count);
+        slots[count] = i;
+        mesh.setMatrixAt(count, matrices[i]);
+        mesh.setColorAt(count, paint[i]);
+      }
+      count++;
+    }
+    mesh.count = count;
+    mesh.visible = count > 0;
+    if (first < count) {
+      mesh.instanceMatrix.addUpdateRange(first * 16, (count - first) * 16);
+      colors.addUpdateRange(first * 3, (count - first) * 3);
+      mesh.instanceMatrix.needsUpdate = colors.needsUpdate = true;
+    }
+  };
 }
 
 function ribbon(
@@ -346,6 +395,7 @@ export function makeCity(
   glow: T.Texture,
   reflections: Reflections,
   quality: Quality,
+  mobile: boolean,
 ) {
   const preset = presets[quality];
   const fast = quality === 'Performance';
@@ -358,7 +408,8 @@ export function makeCity(
   const rand = randomSource(track.length);
   const s = new Streets();
   road(scene, track, light, s, reflections, quality);
-  const facades = [0, 1, 2].map((i) => facade(light, i, !tokyo));
+  const facadeScale = mobile ? mobilePresets[quality].facadeScale : 1;
+  const facades = [0, 1, 2].map((i) => facade(light, i, !tokyo, facadeScale, mobile && fast));
   const { material: leaves, frond } = palmLeaves();
   const tree = canopy(light);
   const plane = new T.PlaneGeometry();
@@ -668,6 +719,6 @@ export function makeCity(
       for (const sign of [-1, 1])
         s.put(s.lit, position(p, sign * 6.2, 7.39), 0.3, 0.2, 4.87, yaw, night ? 0x82f9ff : 0xffe4ba);
     }
-  s.flush(scene);
+  s.flush(scene, mobile);
   return world;
 }
