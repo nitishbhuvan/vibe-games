@@ -4,6 +4,7 @@ import { makeCar } from './car.ts';
 import { makeCity, position } from './city.ts';
 import { bloom } from './paint.ts';
 import { makeReflections } from './reflections.ts';
+import { frameBudget, presets, type Quality } from './graphics.ts';
 import type { Race } from './race.ts';
 import { clamp, wrap, type Light } from './tracks.ts';
 
@@ -28,31 +29,34 @@ function disposeScene(scene: T.Scene) {
   textures.forEach((tex) => tex.dispose());
 }
 
-export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light) {
+export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, quality: Quality) {
+  const preset = presets[quality];
+  const budget = frameBudget(quality);
+  const performanceMode = quality === 'Performance';
   const renderer = new T.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: quality === 'High',
     alpha: false,
     powerPreference: 'high-performance',
   });
   const scene = new T.Scene();
   // Only scenery casts into the static sun map. Cars have local contact shadows.
-  renderer.shadowMap.enabled = light !== 'Night';
-  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.enabled = preset.shadowSize > 0 && light !== 'Night';
+  renderer.shadowMap.type = quality === 'High' ? T.PCFShadowMap : T.BasicShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   const camera = new T.PerspectiveCamera(57, 1, 0.18, 1400);
   camera.layers.enable(1);
   const glow = bloom();
-  const reflections = makeReflections(light);
-  const { sky, shadow } = makeCity(scene, race.track, light, glow, reflections);
+  const reflections = makeReflections(light, quality);
+  const { sky, shadow } = makeCity(scene, race.track, light, glow, reflections, quality);
   const models = race.cars.map((car, i) => {
-    const model = makeCar(car.paint, reflections, glow, i, light);
+    const model = makeCar(car.paint, reflections, glow, i, light, performanceMode);
     scene.add(model.group);
     return model;
   });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const blur = speedBlur();
+  const blur = quality === 'High' && !reduce ? speedBlur() : null;
   const mist = new T.BufferGeometry();
   const sparks = new Float32Array(36 * 3);
   const smoke = new T.Points(
@@ -79,13 +83,12 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light) {
     1.65,
   );
   if (headlights.intensity) scene.add(headlights, headlights.target);
-  let quality = 1,
-    sample = 0,
-    seconds = 0;
   const resize = () => {
     const w = Math.max(canvas.clientWidth, 1),
       h = Math.max(canvas.clientHeight, 1);
-    renderer.setPixelRatio(quality * Math.min(devicePixelRatio, 1.65, Math.sqrt(1900000 / (w * h))));
+    renderer.setPixelRatio(
+      budget.resolution * Math.min(devicePixelRatio, 1.65, Math.sqrt(1900000 / (w * h))),
+    );
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -97,22 +100,15 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light) {
   const { track, player } = race;
   let chase = player.lane,
     boost = 0;
-  function draw(dt: number, braking: boolean) {
-    if (dt > 0 && quality > 0.6) {
-      seconds += dt;
-      if (++sample === 40) {
-        if (seconds > 1.55) {
-          quality *= 0.76;
-          resize();
-        }
-        seconds = sample = 0;
-      }
-    }
+  function draw(elapsed: number, braking: boolean) {
+    const dt = Math.min(elapsed, 0.12);
+    if (budget.sample(elapsed)) resize();
     race.cars.forEach((car, i) => {
       const model = models[i];
       const p = track.at(car.distance);
       const gap = wrap(car.distance - player.distance + 25, track.length) - 25;
-      model.group.visible = !i || (!car.finished && gap > -7 && gap < 340);
+      model.group.visible = !i || (!car.finished && gap > -7 && gap < preset.rivalRange);
+      if (!model.group.visible) return;
       model.group.position.copy(position(p, car.lane, 0.015));
       const heading = Math.atan2(-p.rz, p.rx);
       const grade = p.grade / clamp(1 - p.turn * car.lane, 0.65, 1.35);
@@ -128,12 +124,12 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light) {
         model.flames.scale.z = 1 + 0.12 * Math.sin(race.time * 27) + 0.08 * Math.sin(race.time * 41);
       const brake = i === 0 && braking;
       model.tail.opacity = brake ? 1.55 : light === 'Day' ? 0.1 : 0.68;
-      model.pool.opacity = brake ? 0.78 : light === 'Day' ? 0.04 : 0.48;
+      if (model.pool) model.pool.opacity = brake ? 0.78 : light === 'Day' ? 0.04 : 0.48;
     });
     const p = track.at(player.distance);
     headlights.position.copy(position(track.at(player.distance + 1.92), player.lane, 0.71));
     headlights.target.position.copy(position(track.at(player.distance + 11), player.lane, 0));
-    smoke.visible = !reduce && (race.drifting || race.impact > 0);
+    smoke.visible = !reduce && !performanceMode && (race.drifting || race.impact > 0);
     if (smoke.visible) {
       for (let i = 0; i < 36; i++) {
         const t = wrap(i / 36 + race.time * 3, 1);
@@ -168,19 +164,23 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light) {
     camera.fov = 48 + portrait * 18 + (reduce ? 0 : player.speed * 0.052 + boost * 6);
     camera.updateProjectionMatrix();
     sky.position.copy(camera.position);
-    reflections.capture(renderer, scene, camera, centre, p.grade / arcScale, quality);
-    if (!reduce && quality === 1 && camera.aspect > 1.2 && player.speed > 12)
+    reflections.capture(renderer, scene, camera, centre, p.grade / arcScale, budget.resolution);
+    if (blur && budget.resolution === 1 && camera.aspect > 1.2 && player.speed > 12)
       blur.draw(renderer, scene, camera, player.speed, boost);
     else renderer.render(scene, camera);
   }
   return {
     draw,
+    get fps() {
+      return budget.fps;
+    },
     dispose() {
       observer.disconnect();
       disposeScene(scene);
       reflections.dispose();
-      blur.dispose();
+      blur?.dispose();
       renderer.dispose();
+      if (!canvas.isConnected) renderer.forceContextLoss();
     },
   };
 }

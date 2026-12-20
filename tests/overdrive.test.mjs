@@ -4,9 +4,52 @@ import assert from 'node:assert/strict';
 import { Race, controls, costs, tank, topSpeed } from '../src/games/overdrive/race.ts';
 import { layouts, makeTrack, laps, limit } from '../src/games/overdrive/tracks.ts';
 import { buy, reward } from '../src/games/overdrive/profile.ts';
+import {
+  frameBudget,
+  loadGraphics,
+  presets,
+  qualities,
+  saveGraphics,
+} from '../src/games/overdrive/graphics.ts';
+import { writeSaved } from '../src/utils/storage.ts';
 
 const stock = { engine: 0, tyres: 0, nitro: 0 };
 const dt = 1 / 120;
+
+test('graphics default to Performance and remember valid settings', () => {
+  const key = 'vibe-overdrive-graphics-v1';
+  for (const invalid of ['{', 'null', '{"quality":"Auto","showFps":"false"}']) {
+    writeSaved(key, invalid);
+    assert.deepEqual(loadGraphics(), { quality: 'Performance', showFps: false });
+  }
+  const choice = { quality: 'Balanced', showFps: true };
+  saveGraphics(choice);
+  assert.deepEqual(loadGraphics(), choice);
+});
+
+test('each preset reduces resolution under load and recovers after sustained smooth frames', () => {
+  assert.deepEqual(qualities, ['Performance', 'Balanced', 'High']);
+  for (const quality of qualities) {
+    const { scale, floor } = presets[quality];
+    const budget = frameBudget(quality);
+    const run = (fps, frames) => {
+      for (let frame = 0; frame < frames; frame++) budget.sample(1 / fps);
+    };
+    assert.equal(budget.resolution, scale);
+    run(48, 40);
+    assert.equal(budget.resolution, scale);
+    run(48, 40);
+    assert.ok(budget.resolution < scale);
+    run(30, 150);
+    assert.equal(budget.resolution, floor);
+    assert.equal(budget.fps, 30);
+    run(60, 120);
+    assert.equal(budget.resolution, floor);
+    run(120, 3600);
+    assert.equal(budget.fps, 120);
+    assert.equal(budget.resolution, scale);
+  }
+});
 
 test('all ten circuits are distinct closed loops with a reachable finish', () => {
   assert.equal(new Set(layouts.map((l) => JSON.stringify(l.points))).size, 10);

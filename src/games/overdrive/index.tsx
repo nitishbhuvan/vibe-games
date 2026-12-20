@@ -12,6 +12,7 @@ import {
   Gamepad2,
   Moon,
   Route,
+  Settings2,
   Shuffle,
   Sun,
   Sunset,
@@ -27,6 +28,8 @@ import { costs, prizes, tank, timeLabel, topSpeed, upgrades, type Race } from '.
 import { buy, loadProfile, reward, saveProfile } from './profile.ts';
 import { ignition } from './sound.ts';
 import { Event, Instructions, MiniMap } from './Event.tsx';
+import { GraphicsControls } from './GraphicsControls.tsx';
+import { loadGraphics, saveGraphics, type Graphics } from './graphics.ts';
 import '@fontsource/barlow-condensed/latin-600-italic.css';
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './style.css';
@@ -47,7 +50,7 @@ const partInfo = {
   nitro: { icon: Zap, label: 'Nitro', stat: (n: number) => Number(tank(n).toFixed(2)) + ' s boost' },
 };
 const circuitList = cities.map((city) => layouts.filter((l) => l.city === city));
-type Page = 'select' | 'garage' | 'help' | 'race' | 'results';
+type Page = 'select' | 'garage' | 'help' | 'graphics' | 'race' | 'results';
 interface Result {
   place: number;
   time: number;
@@ -87,6 +90,11 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
   const [event, startEvent] = useState<{ light: Light; id: number }>({ light: 'Night', id: 0 });
   const [result, setResult] = useState<Result>();
   const [profile, setProfile] = useState(loadProfile);
+  const [graphics, setGraphics] = useState(loadGraphics);
+  const changeGraphics = (next: Graphics) => {
+    setGraphics(next);
+    saveGraphics(next);
+  };
   const [temporary, setTemporary] = useState(false);
   const circuits = circuitList[city];
   const track = useMemo(() => makeTrack(circuits[route]), [circuits, route]);
@@ -160,6 +168,8 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
           track={track}
           light={event.light}
           parts={profile.parts}
+          graphics={graphics}
+          changeGraphics={changeGraphics}
           best={profile.best[name]}
           muted={!!isMuted}
           audio={sound}
@@ -182,6 +192,16 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
                 <button type="button" className="od-dark od-garage-btn" onClick={() => setPage('garage')}>
                   <Wrench />
                   Garage
+                </button>
+                <button
+                  type="button"
+                  className="od-dark od-graphics-btn"
+                  aria-label="Graphics"
+                  title="Graphics"
+                  onClick={() => setPage('graphics')}
+                >
+                  <Settings2 />
+                  <span>Graphics</span>
                 </button>
                 <button
                   className="od-dark od-square"
@@ -257,6 +277,12 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
               </div>
               {temporary && (
                 <p role="status">Progress will last for this tab only. Browser storage is unavailable.</p>
+              )}
+              {page === 'graphics' && (
+                <div className="od-panel">
+                  <h2>Graphics</h2>
+                  <GraphicsControls graphics={graphics} changeGraphics={changeGraphics} />
+                </div>
               )}
               {page === 'garage' && (
                 <div className="od-panel">

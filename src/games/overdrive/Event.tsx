@@ -5,12 +5,16 @@ import { usePlayViewport } from '../../utils/usePlayViewport';
 import { laps, type Light, type Track } from './tracks.ts';
 import { controls, Race, tank, timeLabel, type Input, type Parts } from './race.ts';
 import { raceView } from './renderer.ts';
+import { GraphicsControls } from './GraphicsControls.tsx';
+import type { Graphics, Quality } from './graphics.ts';
 import type { ignition } from './sound.ts';
 
 interface Props {
   track: Track;
   light: Light;
   parts: Parts;
+  graphics: Graphics;
+  changeGraphics: (next: Graphics) => void;
   best?: number;
   audio: RefObject<ReturnType<typeof ignition>>;
   muted: boolean;
@@ -31,12 +35,13 @@ const keys: Record<string, keyof Input> = {
   ShiftRight: 'nitro',
 };
 
-function status(race: Race, lapStart: number) {
+function status(race: Race, lapStart: number, fps: number) {
   const { track, player } = race;
   const here = track.at(player.distance);
   const bend = track.at(player.distance + player.speed * 0.72).turn;
   return {
     speed: Math.round(player.speed * 3.6),
+    fps,
     distance: player.distance,
     time: race.time,
     split: Math.max(0, race.time - lapStart),
@@ -260,10 +265,27 @@ export function Instructions() {
   );
 }
 
-export function Event({ track, light, muted, audio, parts, best, finish, quit, restart }: Props) {
+export function Event({
+  track,
+  light,
+  muted,
+  audio,
+  parts,
+  best,
+  finish,
+  quit,
+  restart,
+  graphics,
+  changeGraphics,
+}: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hud, update] = useState<ReturnType<typeof status>>();
-  const [paused, pause] = useState(false);
+  // Hold the existing frame behind the pause panel until the final choice is
+  // known. WebGL antialiasing is fixed when a canvas context is first created.
+  const [frozen, setFrozen] = useState<Quality | null>(null);
+  const paused = frozen !== null;
+  const quality = frozen ?? graphics.quality;
+  const session = useRef<{ race: Race; lapStart: number; pending: number } | null>(null);
   const [error, fail] = useState(false);
   const input = useRef({ ...controls });
   const suspended = useRef(false);
@@ -277,18 +299,18 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
   useEffect(() => {
     const element = canvas.current!;
     const music = audio.current;
-    const race = new Race(track, parts);
+    // The parent keys each new event. Changing graphics replaces only its view.
+    const state = (session.current ??= { race: new Race(track, parts), lapStart: 0, pending: 0 });
+    const { race } = state;
     const pointers = touch.current;
     let view: ReturnType<typeof raceView> | undefined;
     let frame = 0,
-      lapStart = 0,
       prev = 0,
-      lastHud = -1,
-      pending = 0;
+      lastHud = -1;
     const down = (e: KeyboardEvent) => {
       if (ignoreShortcut(e)) return;
       if (e.code === 'Escape' || e.code === 'KeyP') {
-        if (!e.repeat) pause((p) => !p);
+        if (!e.repeat) setFrozen((current) => (current ? null : quality));
         e.preventDefault();
       } else if (keys[e.code] && !suspended.current) {
         e.preventDefault();
@@ -298,7 +320,7 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
     const up = (e: KeyboardEvent) => {
       if (keys[e.code]) input.current[keys[e.code]] = false;
     };
-    const suspend = () => pause(true);
+    const suspend = () => setFrozen(quality);
     const lost = (e: Event) => {
       e.preventDefault();
       music?.silence();
@@ -308,26 +330,27 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
     function run(now: number) {
       if (!view) {
         try {
-          view = raceView(element, race, light);
+          view = raceView(element, race, light, quality);
+          // Leave shader compilation and scene setup out of the FPS sample and race clock.
           view.draw(0, false);
-          prev = performance.now();
+          update(status(race, state.lapStart, 0));
+          lastHud = now;
         } catch (err) {
           console.error('Unable to start Overdrive', err);
           fail(true);
           return;
         }
-      }
-      const dt = Math.max(0, Math.min((now - prev) / 1000, 0.12));
-      prev = now;
-      if (!suspended.current) {
-        pending += dt;
-        while (pending >= 1 / 120) {
+      } else if (!suspended.current) {
+        const elapsed = prev ? Math.max(0, (now - prev) / 1000) : 0;
+        prev = now;
+        state.pending += Math.min(elapsed, 0.12);
+        while (state.pending >= 1 / 120) {
           const lap = race.lap;
           race.step(1 / 120, input.current);
-          if (race.lap !== lap) lapStart = race.time;
-          pending -= 1 / 120;
+          if (race.lap !== lap) state.lapStart = race.time;
+          state.pending -= 1 / 120;
         }
-        view.draw(dt, input.current.brake);
+        view.draw(elapsed, input.current.brake);
         music?.play(
           race.player.speed,
           race.time,
@@ -336,7 +359,7 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
           silent.current,
         );
         if (now - lastHud > 42 || lastHud < 0) {
-          update(status(race, lapStart));
+          update(status(race, state.lapStart, view.fps));
           lastHud = now;
         }
         if (race.player.finished) {
@@ -344,7 +367,7 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
           finish(race);
           return;
         }
-      }
+      } else prev = 0;
       frame = requestAnimationFrame(run);
     }
     element.focus({ preventScroll: true });
@@ -365,7 +388,7 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
       music?.silence();
       view?.dispose();
     };
-  }, [track, light, parts, audio, finish]);
+  }, [track, light, parts, audio, finish, quality]);
   useEffect(() => {
     suspended.current = paused;
     if (paused) {
@@ -414,7 +437,12 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
   };
   return (
     <div className="od-race">
-      <canvas ref={canvas} tabIndex={-1} aria-label={track.layout.city + ' race on ' + track.layout.name} />
+      <canvas
+        key={quality}
+        ref={canvas}
+        tabIndex={-1}
+        aria-label={track.layout.city + ' race on ' + track.layout.name}
+      />
       {error ? (
         <div className="od-overlay" role="alert">
           <h2>Graphics unavailable</h2>
@@ -427,7 +455,11 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
         <div className="od-overlay">
           <div className="od-panel">
             <h2>Paused</h2>
-            <Instructions />
+            <GraphicsControls graphics={graphics} changeGraphics={changeGraphics} />
+            <details className="od-pause-help">
+              <summary>Controls</summary>
+              <Instructions />
+            </details>
             <div className="od-row">
               <button className="od-dark" onClick={quit}>
                 <ArrowLeft />
@@ -437,7 +469,7 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
                 <RotateCcw />
                 Restart
               </button>
-              <button className="od-primary" onClick={() => pause(false)}>
+              <button className="od-primary" onClick={() => setFrozen(null)}>
                 <Play />
                 Resume
               </button>
@@ -463,6 +495,11 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
               <span>
                 Best race <b>{best ? timeLabel(best) : '--:--.--'}</b>
               </span>
+              {graphics.showFps && (
+                <span>
+                  FPS <b>{hud.fps || '--'}</b>
+                </span>
+              )}
             </div>
           </div>
           <div className="od-readout od-place">
@@ -472,7 +509,11 @@ export function Event({ track, light, muted, audio, parts, best, finish, quit, r
             </strong>
           </div>
           <MiniMap track={track} drivers={hud.drivers} heading={hud.heading} distance={hud.distance} />
-          <button aria-label="Pause" className="od-square od-dark od-pause" onClick={() => pause(true)}>
+          <button
+            aria-label="Pause"
+            className="od-square od-dark od-pause"
+            onClick={() => setFrozen(quality)}
+          >
             <Pause fill="currentColor" />
           </button>
           {hud.time < 0.72 ? (

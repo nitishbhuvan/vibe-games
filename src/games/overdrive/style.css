@@ -270,6 +270,77 @@
   background: #f4f7ff;
   color: #101928;
 }
+.od-graphics {
+  margin: 1.2em 0 0.65em;
+}
+.od-qualities {
+  display: grid;
+  grid-template-columns: 1.4fr 1.1fr 0.8fr;
+  padding: 3px;
+  gap: 3px;
+  background: #141d2b;
+  border-radius: 8px;
+}
+.od-qualities button {
+  border: 0;
+  background: transparent;
+  color: #d1dae8;
+  border-radius: 6px;
+  padding: 0 4px;
+  font-size: clamp(13px, 2cqw, 17px);
+  gap: 5px;
+}
+.od-qualities button[aria-pressed='true'] {
+  color: #101928;
+  background: var(--orange);
+}
+.od-graphics p {
+  font-size: 0.93em;
+  line-height: 1.4;
+}
+.od-fps-toggle,
+.od-pause-help summary {
+  color: white;
+  cursor: pointer;
+  min-height: 44px;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid #ffffff36;
+  font-weight: 600;
+}
+.od .od-fps-toggle {
+  justify-content: space-between;
+  font-size: 1em;
+  padding: 0;
+}
+.od-fps-toggle span {
+  width: 42px;
+  padding: 3px;
+  background: #49536a;
+  border-radius: 12px;
+}
+.od-fps-toggle span::before {
+  display: block;
+  content: '';
+  background: white;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.od-fps-toggle[aria-checked='true'] span {
+  background: var(--orange);
+}
+.od-fps-toggle[aria-checked='true'] span::before {
+  transform: translateX(18px);
+  background: #101928;
+}
+.od-pause-help {
+  margin-bottom: 1em;
+}
+.od-pause-help summary {
+  line-height: 44px;
+}
 .od-actions .od-primary {
   width: 32%;
 }
@@ -611,6 +682,14 @@
   }
 }
 @container (max-width: 860px) {
+  .od .od-graphics-btn {
+    width: 44px;
+    padding: 0;
+    flex-shrink: 0;
+  }
+  .od-graphics-btn span {
+    display: none;
+  }
   .od-select {
     background-size:
       auto,
@@ -741,6 +820,9 @@
   }
 }
 @container (max-width: 428px) {
+  .od-qualities button svg {
+    display: none;
+  }
   .od-logo svg {
     display: none;
   }
@@ -761,6 +843,14 @@
   }
   .od .od-facts {
     max-width: 73%;
+  }
+}
+@container (max-width: 440px) {
+  .od-select .od-money {
+    position: absolute;
+    top: 69px;
+    right: var(--gutter);
+    text-shadow: 0 1px 4px #030712;
   }
 }
 @media (pointer: coarse), (any-pointer: coarse), (max-width: 720px) {

@@ -32,7 +32,13 @@ const palettes = {
   },
 };
 
-export function environment(scene: T.Scene, light: Light, heading: number, centre: T.Vector3) {
+export function environment(
+  scene: T.Scene,
+  light: Light,
+  heading: number,
+  centre: T.Vector3,
+  shadowSize: number,
+) {
   const palette = palettes[light];
   const night = light === 'Night',
     day = light === 'Day';
@@ -132,8 +138,8 @@ export function environment(scene: T.Scene, light: Light, heading: number, centr
   key.target.position.copy(centre);
   key.position.copy(centre).addScaledVector(sun, 780);
   if (!day) key.position.y += night ? 415 : 112;
-  key.castShadow = !night;
-  key.shadow.mapSize.set(2048, 2048);
+  key.castShadow = !night && shadowSize > 0;
+  key.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(key.shadow.camera, { left: -495, right: 495, top: 495, bottom: -495, near: 1, far: 1650 });
   key.shadow.camera.updateProjectionMatrix();
   key.shadow.bias = -0.00043;
@@ -148,7 +154,7 @@ export function environment(scene: T.Scene, light: Light, heading: number, centr
     ),
   );
   const shadow = key.position.clone().sub(centre);
-  shadow.multiplyScalar(night ? 0 : -1 / shadow.y).setY(0);
+  shadow.multiplyScalar(key.castShadow ? -1 / shadow.y : 0).setY(0);
   return { sky, shadow };
 }
 
