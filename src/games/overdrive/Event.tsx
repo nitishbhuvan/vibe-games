@@ -4,7 +4,8 @@ import { ignoreShortcut } from '../../utils/keyboard';
 import { usePlayViewport } from '../../utils/usePlayViewport';
 import { laps, type Light, type Track } from './tracks.ts';
 import { controls, Race, tank, timeLabel, type Input, type Parts } from './race.ts';
-import { raceView } from './renderer.ts';
+import { raceView as performanceView } from './performance/renderer.ts';
+import type { raceView } from './renderer.ts';
 import { GraphicsControls } from './GraphicsControls.tsx';
 import type { Graphics, Quality } from './graphics.ts';
 import type { ignition } from './sound.ts';
@@ -35,9 +36,9 @@ const keys: Record<string, keyof Input> = {
   ShiftRight: 'nitro',
 };
 
-function status(race: Race, lapStart: number, fps: number) {
+function status(race: Race, lapStart: number, fps: number, classic: boolean) {
   const { track, player } = race;
-  const here = track.at(player.distance);
+  const here = classic ? null : track.at(player.distance);
   const bend = track.at(player.distance + player.speed * 0.72).turn;
   return {
     speed: Math.round(player.speed * 3.6),
@@ -45,12 +46,13 @@ function status(race: Race, lapStart: number, fps: number) {
     distance: player.distance,
     time: race.time,
     split: Math.max(0, race.time - lapStart),
-    heading: (Math.atan2(here.rz, here.rx) * 180) / Math.PI,
+    heading: here ? (Math.atan2(here.rz, here.rx) * 180) / Math.PI : undefined,
     rank: race.rank,
     lap: race.lap,
     warning: Math.abs(bend) * player.speed ** 2 > 51 ? Math.sign(bend) : 0,
     drivers: race.cars.map((car) => {
       const point = track.at(car.distance);
+      if (classic) return track.project(point);
       // Exaggerate lane separation just enough to see side-by-side rivals.
       return track.project({
         ...point,
@@ -75,7 +77,7 @@ function status(race: Race, lapStart: number, fps: number) {
 export function MiniMap({
   track,
   drivers,
-  heading = 0,
+  heading,
   distance = 0,
 }: {
   track: Track;
@@ -85,7 +87,7 @@ export function MiniMap({
 }) {
   const start = track.project(track.at(0));
   const p = drivers?.[0] ?? start;
-  if (drivers)
+  if (drivers && heading !== undefined)
     return (
       <svg className="od-map" viewBox="-78 -78 156 156" role="img" aria-label="Race positions">
         <g
@@ -162,6 +164,9 @@ export function MiniMap({
     <svg className="od-map" viewBox="-3 -4 154 104" aria-label="Circuit map" role="img">
       <polygon points={track.line} fill="none" stroke="#080e1c" strokeWidth="8" strokeLinejoin="round" />
       <polygon points={track.line} fill="none" stroke="white" strokeWidth="4.5" strokeLinejoin="round" />
+      {drivers?.slice(1).map((op, i) => (
+        <circle key={i} r="4" cx={op.x} cy={op.y} fill="#75eaff" stroke="#101726" strokeWidth="1.7" />
+      ))}
       <circle r="6.5" cx={p.x} cy={p.y} fill="#ff5316" stroke="white" strokeWidth="2" />
     </svg>
   );
@@ -285,6 +290,7 @@ export function Event({
   const [frozen, setFrozen] = useState<Quality | null>(null);
   const paused = frozen !== null;
   const quality = frozen ?? graphics.quality;
+  const classic = quality === 'Performance';
   const session = useRef<{ race: Race; lapStart: number; pending: number } | null>(null);
   const [error, fail] = useState(false);
   const input = useRef({ ...controls });
@@ -303,7 +309,12 @@ export function Event({
     const state = (session.current ??= { race: new Race(track, parts), lapStart: 0, pending: 0 });
     const { race } = state;
     const pointers = touch.current;
-    let view: ReturnType<typeof raceView> | undefined;
+    let view: ReturnType<typeof performanceView> | ReturnType<typeof raceView> | undefined;
+    let enhancedView: typeof raceView;
+    let disposed = false;
+    let frames = 0,
+      seconds = 0,
+      fps = 0;
     let frame = 0,
       prev = 0,
       lastHud = -1;
@@ -330,10 +341,13 @@ export function Event({
     function run(now: number) {
       if (!view) {
         try {
-          view = raceView(element, race, light, quality);
+          view =
+            quality === 'Performance'
+              ? performanceView(element, race, light)
+              : enhancedView(element, race, light, quality);
           // Leave shader compilation and scene setup out of the FPS sample and race clock.
           view.draw(0, false);
-          update(status(race, state.lapStart, 0));
+          update(status(race, state.lapStart, 0, classic));
           lastHud = now;
         } catch (err) {
           console.error('Unable to start Overdrive', err);
@@ -350,7 +364,16 @@ export function Event({
           if (race.lap !== lap) state.lapStart = race.time;
           state.pending -= 1 / 120;
         }
-        view.draw(elapsed, input.current.brake);
+        if (classic && elapsed > 0) {
+          // Measure display intervals independently of the deployed renderer's capped timestep.
+          frames++;
+          seconds += elapsed;
+          if (seconds >= 0.75) {
+            fps = Math.round(frames / seconds);
+            frames = seconds = 0;
+          }
+        }
+        view.draw(classic ? Math.min(elapsed, 0.12) : elapsed, input.current.brake);
         music?.play(
           race.player.speed,
           race.time,
@@ -359,7 +382,7 @@ export function Event({
           silent.current,
         );
         if (now - lastHud > 42 || lastHud < 0) {
-          update(status(race, state.lapStart, view.fps));
+          update(status(race, state.lapStart, 'fps' in view ? view.fps : fps, classic));
           lastHud = now;
         }
         if (race.player.finished) {
@@ -376,8 +399,24 @@ export function Event({
     window.addEventListener('blur', suspend);
     document.addEventListener('visibilitychange', suspend);
     element.addEventListener('webglcontextlost', lost);
-    frame = requestAnimationFrame(run);
+    // Keep the newer models, reflection passes and shaders out of the Performance download.
+    if (classic) frame = requestAnimationFrame(run);
+    else {
+      import('./renderer.ts').then(
+        (module) => {
+          if (disposed) return;
+          enhancedView = module.raceView;
+          frame = requestAnimationFrame(run);
+        },
+        (error) => {
+          if (disposed) return;
+          console.error('Unable to load Overdrive graphics', error);
+          fail(true);
+        },
+      );
+    }
     return () => {
+      disposed = true;
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
@@ -387,8 +426,10 @@ export function Event({
       pointers.clear();
       music?.silence();
       view?.dispose();
+      if (classic && view && !element.isConnected)
+        element.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
     };
-  }, [track, light, parts, audio, finish, quality]);
+  }, [track, light, parts, audio, finish, quality, classic]);
   useEffect(() => {
     suspended.current = paused;
     if (paused) {
@@ -477,41 +518,57 @@ export function Event({
           </div>
         </div>
       ) : hud ? (
-        <div className="od-hud">
-          <div className="od-standing">
-            <div className="od-readout">
+        <div className={classic ? 'od-classic-hud' : 'od-hud'}>
+          {classic ? (
+            <div className="od-classic-standing">
               <strong>
-                {hud.lap}/{laps}
-              </strong>{' '}
-              Laps
+                {hud.rank}
+                <small> / 6</small>
+              </strong>
+              <b>
+                Lap {hud.lap} / {laps}
+              </b>
+              <span>{timeLabel(Math.max(hud.time, 0))}</span>
+              {graphics.showFps && <span>FPS {hud.fps || '--'}</span>}
             </div>
-            <div className="od-times">
-              <span>
-                Time <b>{timeLabel(Math.max(hud.time, 0))}</b>
-              </span>
-              <span>
-                Lap <b>{timeLabel(hud.split)}</b>
-              </span>
-              <span>
-                Best race <b>{best ? timeLabel(best) : '--:--.--'}</b>
-              </span>
-              {graphics.showFps && (
-                <span>
-                  FPS <b>{hud.fps || '--'}</b>
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="od-readout od-place">
-            Position{' '}
-            <strong>
-              {hud.rank}/{hud.drivers.length}
-            </strong>
-          </div>
+          ) : (
+            <>
+              <div className="od-standing">
+                <div className="od-readout">
+                  <strong>
+                    {hud.lap}/{laps}
+                  </strong>{' '}
+                  Laps
+                </div>
+                <div className="od-times">
+                  <span>
+                    Time <b>{timeLabel(Math.max(hud.time, 0))}</b>
+                  </span>
+                  <span>
+                    Lap <b>{timeLabel(hud.split)}</b>
+                  </span>
+                  <span>
+                    Best race <b>{best ? timeLabel(best) : '--:--.--'}</b>
+                  </span>
+                  {graphics.showFps && (
+                    <span>
+                      FPS <b>{hud.fps || '--'}</b>
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="od-readout od-place">
+                Position{' '}
+                <strong>
+                  {hud.rank}/{hud.drivers.length}
+                </strong>
+              </div>
+            </>
+          )}
           <MiniMap track={track} drivers={hud.drivers} heading={hud.heading} distance={hud.distance} />
           <button
             aria-label="Pause"
-            className="od-square od-dark od-pause"
+            className={classic ? 'od-square od-dark od-classic-pause' : 'od-square od-dark od-pause'}
             onClick={() => setFrozen(quality)}
           >
             <Pause fill="currentColor" />
@@ -543,7 +600,21 @@ export function Event({
               )}
             </div>
           )}
-          <Speedometer hud={hud} />
+          {classic ? (
+            <div className="od-classic-dials" data-boost={hud.boost}>
+              <div>
+                <strong>{hud.speed}</strong> km/h
+              </div>
+              <div className="od-meter">
+                <Zap fill="currentColor" />
+                <i>
+                  <b style={{ transform: 'scaleX(' + hud.nitro + ')' }} />
+                </i>
+              </div>
+            </div>
+          ) : (
+            <Speedometer hud={hud} />
+          )}
           <div className="od-pads">
             <div>
               {pad('left')}

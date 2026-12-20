@@ -86,11 +86,12 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
   const [page, setPage] = useState<Page>('select');
   const [city, choose] = useState(0);
   const [route, setRoute] = useState(0);
-  const [time, selectTime] = useState<Light | 'Random'>('Day');
   const [event, startEvent] = useState<{ light: Light; id: number }>({ light: 'Night', id: 0 });
   const [result, setResult] = useState<Result>();
   const [profile, setProfile] = useState(loadProfile);
   const [graphics, setGraphics] = useState(loadGraphics);
+  const [selectedTime, selectTime] = useState<Light | 'Random'>();
+  const time = selectedTime ?? (graphics.quality === 'Performance' ? 'Night' : 'Day');
   const changeGraphics = (next: Graphics) => {
     setGraphics(next);
     saveGraphics(next);

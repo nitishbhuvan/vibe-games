@@ -455,6 +455,7 @@
   display: block;
   outline: 0;
 }
+.od-classic-hud,
 .od-hud,
 .od-overlay {
   position: absolute;
@@ -478,6 +479,41 @@
 }
 .od-overlay h2 {
   font-size: clamp(36px, 5cqw, 70px);
+}
+.od-classic-hud {
+  background: linear-gradient(#040a1db3, transparent 23%, transparent 77%, #040a1db3);
+  text-shadow: 0 2px 5px #000b;
+  font-weight: 700;
+}
+.od-classic-standing,
+.od-classic-pause,
+.od-classic-hud .od-map {
+  position: absolute;
+  top: clamp(12px, 2.4cqw, 38px);
+}
+.od-classic-standing {
+  left: var(--gutter);
+  display: grid;
+  gap: 1px;
+  font-size: clamp(14px, 1.8cqw, 24px);
+}
+.od-classic-standing strong,
+.od-classic-dials strong {
+  font: var(--title);
+  font-size: clamp(44px, 5.6cqw, 90px);
+}
+.od-classic-standing small {
+  font-size: 0.58em;
+}
+.od-classic-standing span {
+  font: 600 0.85em var(--font-mono);
+}
+.od-classic-pause {
+  right: var(--gutter);
+}
+.od-classic-hud .od-map {
+  right: calc(var(--gutter) + 54px);
+  width: clamp(98px, 16cqw, 230px);
 }
 .od-hud {
   --inset: clamp(12px, 2.55cqw, 38px);
@@ -605,6 +641,39 @@
 .od-callout {
   top: 14%;
   font-size: clamp(23px, 3.7cqw, 54px);
+}
+.od-classic-dials {
+  position: absolute;
+  right: var(--gutter);
+  left: auto;
+  bottom: 5%;
+  transform: none;
+  text-align: right;
+  font-style: italic;
+}
+.od-classic-dials[data-boost='true'] {
+  color: #a3f8ff;
+}
+.od-meter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #42edff;
+}
+.od-meter svg {
+  width: 18px;
+}
+.od-meter i {
+  width: clamp(110px, 14cqw, 235px);
+  background: #141b2d;
+  height: 9px;
+  transform: skew(-19deg);
+}
+.od-meter b {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  transform-origin: left;
 }
 .od-dials {
   right: var(--inset);
@@ -820,6 +889,9 @@
   }
 }
 @container (max-width: 428px) {
+  .od-classic-hud .od-map {
+    right: 60px;
+  }
   .od-qualities button svg {
     display: none;
   }
@@ -893,6 +965,17 @@
     background: #ff6127;
     color: #080f1e;
   }
+  .od-classic-dials {
+    bottom: 98px;
+    right: var(--gutter);
+    font-size: 12px;
+  }
+  .od-classic-dials strong {
+    font-size: 36px;
+  }
+  .od-meter i {
+    width: 88px;
+  }
   .od-hud {
     --dial: clamp(98px, 15cqw, 164px);
   }
@@ -904,6 +987,17 @@
 @media (max-height: 520px) and (orientation: landscape) {
   .od-race {
     height: calc(100dvh - 6px);
+  }
+  .od-classic-dials {
+    bottom: auto;
+    top: 111px;
+    left: var(--gutter);
+    right: auto;
+    text-align: left;
+    transform: none;
+  }
+  .od-classic-hud .od-map {
+    width: 104px;
   }
   .od-hud {
     --inset: 12px;
@@ -951,6 +1045,9 @@
   .od-callout {
     top: 24%;
   }
+  .od-classic-dials {
+    bottom: 93px;
+  }
   .od-hud {
     --inset: 11px;
     --dial: clamp(76px, 21cqw, 102px);
@@ -975,10 +1072,10 @@
   .od-speed {
     font-size: calc(var(--dial) * 0.104);
   }
-  .od-count {
+  .od-hud .od-count {
     top: 23%;
   }
-  .od-count strong {
+  .od-hud .od-count strong {
     font-size: 62px;
   }
 }

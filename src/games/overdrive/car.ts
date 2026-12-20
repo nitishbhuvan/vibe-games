@@ -237,11 +237,9 @@ export function makeCar(
   glow: T.Texture,
   index: number,
   light: Light,
-  performanceMode: boolean,
   detailRange?: number,
 ) {
   const player = index === 0;
-  const detailed = player && !performanceMode;
   const group = new T.Group();
   const phong = (color: number, specular = 0x33333b, shininess = 45) =>
     new T.MeshPhongMaterial({ color, specular, shininess });
@@ -249,8 +247,8 @@ export function makeCar(
   paint.emissive.setHex(color).multiplyScalar(light === 'Night' ? 0.18 : 0.034);
   const glass = reflections.coat(phong(0x071122, 0x899da7, 110), 'glass');
   glass.side = T.DoubleSide;
-  glass.transparent = detailed;
-  glass.opacity = detailed ? 0.6 : 1;
+  glass.transparent = player;
+  glass.opacity = player ? 0.6 : 1;
   const carbon = phong(0x171924, 0x51525c, 65);
   const rubber = phong(0x08090c, 0x141414);
   const metal = reflections.coat(phong(0x92969d, 0xffffff, 100), 'metal');
@@ -279,8 +277,8 @@ export function makeCar(
   ) {
     const geo =
       z > 2 && y < 1 && w > 0.4
-        ? rearPanel(w, h, d, detailed ? r : 0)
-        : r && detailed
+        ? rearPanel(w, h, d, player ? r : 0)
+        : r && player
           ? new RoundedBoxGeometry(w, h, d, 2, r)
           : new T.BoxGeometry(w, h, d);
     add(mat, geo, x, y, z, rx, ry, rz);
@@ -319,7 +317,7 @@ export function makeCar(
   );
   // Parcel shelf, headrests and crossed roll cage under the curved backlight.
   box(carbon, 1.58, 0.065, 1, 0, 0.879, 1.07);
-  if (detailed) {
+  if (player) {
     for (let j = 1; j < 9; j++) {
       const z = 0.67 + j * 0.111;
       const y = 1.325 - j * 0.044;
@@ -328,7 +326,7 @@ export function makeCar(
     }
   }
   for (const side of [-1, 1]) {
-    if (detailed) {
+    if (player) {
       box(rubber, 0.35, 0.36, 0.18, 0.385 * side, 1, 0.33, -0.15, 0, 0, 0.07);
       rod(metal, 0.022, [side * 0.566, 1.224, 0.714], [-side * 0.565, 0.905, 1.35]);
       rod(carbon, 0.032, [side * 0.61, 1.231, 0.683], [side * 0.692, 0.914, 1.54]);
@@ -364,7 +362,7 @@ export function makeCar(
       const disc = (mat: T.Material, radius: number, x: number, width: number) =>
         add(
           mat,
-          new T.CylinderGeometry(radius, radius, width, detailed ? 32 : performanceMode ? 10 : 16),
+          new T.CylinderGeometry(radius, radius, width, player ? 32 : 16),
           side * x,
           0.363,
           z,
@@ -375,7 +373,7 @@ export function makeCar(
       disc(rubber, 0.372, 0.935, 0.292);
       disc(metal, 0.285, 1.076, 0.018);
       disc(carbon, 0.267, 1.084, 0.01);
-      if (detailed) {
+      if (player) {
         for (let j = 0; j < 6; j++)
           box(metal, 0.017, 0.505, 0.019, side * 1.094, 0.363, z, (j * Math.PI) / 6);
         disc(rubber, 0.07, 1.106, 0.016);
@@ -398,7 +396,7 @@ export function makeCar(
     for (const row of [-1, 1]) {
       const y = 0.633 + row * 0.043;
       box(led, 0.528, 0.019, 0.013, side * 0.636, y, 2.33, 0, yaw, side * 0.045, 0.006);
-      if (detailed) {
+      if (player) {
         box(lens, 0.53, 0.026, 0.014, side * 0.636, y - 0.022, 2.327, 0, yaw, side * 0.045, 0.006);
         box(metal, 0.5, 0.006, 0.01, side * 0.635, y + 0.017, 2.329, 0, yaw, side * 0.045);
       }
@@ -409,7 +407,7 @@ export function makeCar(
     for (const offset of [0.624, 0.779]) {
       add(metal, new T.CylinderGeometry(0.059, 0.064, 0.126, 24), side * offset, 0.209, 2.27, Math.PI / 2);
       add(rubber, new T.CylinderGeometry(0.051, 0.051, 0.018, 24), side * offset, 0.209, 2.328, Math.PI / 2);
-      if (detailed) add(metal, new T.TorusGeometry(0.056, 0.005, 6, 28), side * offset, 0.209, 2.338);
+      if (player) add(metal, new T.TorusGeometry(0.056, 0.005, 6, 28), side * offset, 0.209, 2.338);
     }
     if (player || index % 2 === 0) {
       rod(carbon, 0.019, [side * 0.538, 0.891, 1.935], [side * 0.538, 1.124, 2.034]);
@@ -506,26 +504,22 @@ export function makeCar(
   flames.position.z = 2.334;
   const plume = player ? exhaustPlume() : undefined;
   group.add(flames);
-  const pool = performanceMode
-    ? null
-    : new T.MeshBasicMaterial({
-        map: glow,
-        color: 0xff1621,
-        transparent: true,
-        depthWrite: false,
-        blending: T.AdditiveBlending,
-      });
+  const pool = new T.MeshBasicMaterial({
+    map: glow,
+    color: 0xff1621,
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
   for (const side of [-1, 1]) {
     const flare = new T.Sprite(tail);
     flare.position.set(side * 0.663, 0.635, 2.386);
     flare.scale.set(1.51, 0.61, 1);
     group.add(flare);
-    if (pool) {
-      const reflection = new T.Mesh(new T.PlaneGeometry(1.27, 3.3), pool);
-      reflection.rotation.x = -Math.PI / 2;
-      reflection.position.set(side * 0.683, 0.041, 2.94);
-      group.add(reflection);
-    }
+    const reflection = new T.Mesh(new T.PlaneGeometry(1.27, 3.3), pool);
+    reflection.rotation.x = -Math.PI / 2;
+    reflection.position.set(side * 0.683, 0.041, 2.94);
+    group.add(reflection);
     if (plume) {
       const ice = new T.Sprite(
         new T.SpriteMaterial({ map: glow, color: 0x34baff, blending: T.AdditiveBlending, depthWrite: false }),

@@ -240,7 +240,7 @@ export function asphalt(light: Light) {
   return map;
 }
 
-export function facade(light: Light, style: number, resort: boolean, scale = 1, prelit = false) {
+export function facade(light: Light, style: number, resort: boolean, scale = 1) {
   const rand = randomSource(80 + style);
   const night = light === 'Night',
     day = light === 'Day';
@@ -292,17 +292,13 @@ export function facade(light: Light, style: number, resort: boolean, scale = 1, 
     }
   });
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  // Performance uses the light and shade painted into the windows, with a
-  // per-face tint to separate neighboring walls without per-pixel specular lighting.
-  const material = prelit
-    ? new T.MeshBasicMaterial({ map: tex })
-    : new T.MeshPhongMaterial({
-        map: tex,
-        shininess: 18,
-        specular: 0x404047,
-        emissiveMap: tex,
-        emissive: night ? 0xdadada : day ? 0x454545 : 0x808080,
-      });
+  const material = new T.MeshPhongMaterial({
+    map: tex,
+    shininess: 18,
+    specular: 0x404047,
+    emissiveMap: tex,
+    emissive: night ? 0xdadada : day ? 0x454545 : 0x808080,
+  });
   // Keep windows at street scale regardless of the tower's instance height.
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
@@ -312,17 +308,9 @@ export function facade(light: Light, style: number, resort: boolean, scale = 1, 
       vec2 floors = max(vec2(1.),round(vec2(length(instanceMatrix[0].xyz)/1.85,
         length(instanceMatrix[1].xyz)/3.6)));
       vMapUv = uv * floors/16.;
-      ${prelit ? '' : 'vEmissiveMapUv = vMapUv;'}
+      vEmissiveMapUv = vMapUv;
     `,
     );
-    if (prelit) {
-      shader.vertexShader = shader.vertexShader.replace(
-        '#include <color_vertex>',
-        `#include <color_vertex>
-        vec3 face = normalize(mat3(instanceMatrix) * normal);
-        vColor.rgb *= .74 + .26 * dot(face, vec3(.6,.48,.64));`,
-      );
-    }
   };
   return material;
 }

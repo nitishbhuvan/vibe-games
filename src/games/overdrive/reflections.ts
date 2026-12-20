@@ -1,53 +1,11 @@
 import * as T from 'three';
 import type { Light } from './tracks.ts';
-import type { Quality } from './graphics.ts';
+import type { EnhancedQuality } from './graphics.ts';
 
 // One wide view from under the tarmac supplies both the road and the clear coat.
 // Layer 1 holds the cars and ground so the reflection never samples itself.
-export function makeReflections(light: Light, preset: Quality) {
+export function makeReflections(light: Light, preset: EnhancedQuality) {
   const sky = new T.Color(light === 'Day' ? 0xc7dcf3 : light === 'Sunset' ? 0xffba99 : 0x587abb);
-  if (preset === 'Performance') {
-    // An analytic sky reflection preserves the paint highlights without
-    // rendering another view of the city or sampling a reflection texture.
-    return {
-      capture() {},
-      dispose() {},
-      coat(material: T.MeshPhongMaterial, surface: 'glass' | 'paint' | 'road' | 'metal') {
-        if (surface === 'road') return material;
-        material.customProgramCacheKey = () => surface;
-        material.onBeforeCompile = (shader) => {
-          shader.uniforms.skyTint = { value: sky };
-          // Tint the lower window edge and leave a sky highlight along the roof.
-          if (surface === 'glass') {
-            const varying = 'varying float windowTint;\n';
-            shader.vertexShader =
-              varying +
-              shader.vertexShader.replace(
-                '#include <begin_vertex>',
-                '#include <begin_vertex>\nwindowTint = .06 + .48 * smoothstep(.87, 1.32, position.y);',
-              );
-            shader.fragmentShader = varying + shader.fragmentShader;
-          }
-          shader.fragmentShader =
-            'uniform vec3 skyTint;\n' +
-            shader.fragmentShader.replace(
-              '#include <opaque_fragment>',
-              `
-              vec3 eye = normalize(vViewPosition);
-              vec3 ray = inverseTransformDirection(reflect(-eye,normal),viewMatrix);
-              float rim = 1. - clamp(dot(normal,eye),0.,1.);
-              float gloss = ${surface === 'paint' ? '.08' : '.38'};
-              vec3 reflection = mix(vec3(.018,.02,.03), skyTint, smoothstep(-.08,.52,ray.y));
-              ${surface === 'glass' ? 'reflection *= windowTint;' : ''}
-              outgoingLight = mix(outgoingLight, reflection, mix(gloss,.83,rim*rim*rim));
-              #include <opaque_fragment>
-            `,
-            );
-        };
-        return material;
-      },
-    };
-  }
   const mirror = new T.PerspectiveCamera(102, 1.85, 0.25, 1350);
   const target = new T.WebGLRenderTarget(640, 352, {
     generateMipmaps: true,

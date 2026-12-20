@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Texture } from 'three';
 import { makeCar } from '../src/games/overdrive/car.ts';
+import { makeCar as makeOriginalCar } from '../src/games/overdrive/performance/car.ts';
 import { makeReflections } from '../src/games/overdrive/reflections.ts';
 import { Race, controls, costs, tank, topSpeed } from '../src/games/overdrive/race.ts';
 import { layouts, makeTrack, laps, limit } from '../src/games/overdrive/tracks.ts';
@@ -21,59 +22,85 @@ import { writeSaved } from '../src/utils/storage.ts';
 const stock = { engine: 0, tyres: 0, nitro: 0 };
 const dt = 1 / 120;
 
-test('graphics default to Performance and remember valid settings', () => {
+test('graphics default to Performance on touch and Balanced on desktop, respecting saved settings', () => {
   const key = 'vibe-overdrive-graphics-v1';
   for (const invalid of ['{', 'null', '{"quality":"Auto","showFps":"false"}']) {
     writeSaved(key, invalid);
-    assert.deepEqual(loadGraphics(), { quality: 'Performance', showFps: false });
+    assert.deepEqual(loadGraphics(true), { quality: 'Performance', showFps: false });
+    assert.deepEqual(loadGraphics(false), { quality: 'Balanced', showFps: false });
   }
-  const choice = { quality: 'Balanced', showFps: true };
-  saveGraphics(choice);
-  assert.deepEqual(loadGraphics(), choice);
+  for (const quality of qualities) {
+    const choice = { quality, showFps: true };
+    saveGraphics(choice);
+    assert.deepEqual(loadGraphics(true), choice);
+    assert.deepEqual(loadGraphics(false), choice);
+  }
 });
 
-test('mobile rendering preserves sharpness while desktop keeps its original pixel ratios', () => {
-  const { scale, pixels } = mobilePresets.Performance;
-  const phone = renderRatio(390, 650, 2, scale, pixels);
-  assert.equal(Math.floor(390 * phone), 566);
-  assert.equal(Math.floor(650 * phone), 943);
-  assert.equal(renderRatio(320, 480, 1, 0.66, pixels), 1);
-  assert.ok(renderRatio(1600, 1200, 2, scale, pixels) ** 2 * 1600 * 1200 <= pixels + 1);
-  for (const quality of qualities) {
+const triangles = (model) => {
+  let total = 0;
+  model.group.traverseVisible((obj) => {
+    if (obj.isMesh) total += (obj.geometry.index?.count ?? obj.geometry.attributes.position.count) / 3;
+  });
+  return total;
+};
+
+test('Performance keeps the original orange player and lightweight rival meshes', () => {
+  const race = new Race(makeTrack(layouts[0]), stock);
+  assert.equal(race.player.paint, 0xff4909);
+  // The number plate and contact shadow only need a drawing surface during construction.
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {} }) }) };
+  try {
+    for (const [index, expected] of [
+      [0, 2892],
+      [1, 2652],
+    ]) {
+      const model = makeOriginalCar(race.cars[index].paint, new Texture(), new Texture(), index === 0);
+      model.flames.visible = false;
+      assert.equal(triangles(model), expected);
+    }
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
+
+test('Balanced and High keep mobile pixel caps and desktop scaling', () => {
+  for (const quality of ['Balanced', 'High']) {
+    const { pixels, scale } = mobilePresets[quality];
+    assert.equal(renderRatio(320, 480, 1, scale, pixels), 1);
+    assert.ok(renderRatio(1600, 1200, 2, scale, pixels) ** 2 * 1600 * 1200 <= pixels + 1);
+  }
+  for (const quality of ['Balanced', 'High']) {
     const desktop = presets[quality].scale;
     assert.equal(renderRatio(1024, 576, 1, desktop), desktop);
     assert.equal(renderRatio(390, 650, 2, desktop), desktop * 1.65);
   }
 });
 
-test('mobile rivals simplify beyond the detail range and switch back without flicker', () => {
-  const args = [0xf91100, makeReflections('Day', 'Performance'), new Texture(), 2, 'Day', true];
+test('Balanced mobile rivals simplify beyond the detail range and switch back without flicker', () => {
+  const args = [0xf91100, makeReflections('Day', 'Balanced'), new Texture(), 2, 'Day'];
   const desktop = makeCar(...args);
-  const mobile = makeCar(...args, 10);
-  const triangles = (model) => {
-    let total = 0;
-    model.group.traverseVisible((obj) => {
-      if (obj.isMesh) total += (obj.geometry.index?.count ?? obj.geometry.attributes.position.count) / 3;
-    });
-    return total;
-  };
+  const { detailRange } = mobilePresets.Balanced;
+  const mobile = makeCar(...args, detailRange);
   assert.equal(desktop.updateDetail, undefined);
   const full = triangles(desktop);
-  mobile.updateDetail(9);
+  mobile.updateDetail(detailRange - 1);
   assert.equal(triangles(mobile), full);
-  mobile.updateDetail(11);
+  mobile.updateDetail(detailRange + 1);
   const distant = triangles(mobile);
   assert.ok(distant > 0 && distant < full / 5);
-  mobile.updateDetail(9);
+  mobile.updateDetail(detailRange - 1);
   assert.equal(triangles(mobile), distant);
-  mobile.updateDetail(7);
+  mobile.updateDetail(detailRange - 3);
   assert.equal(triangles(mobile), full);
 });
 
-test('each preset reduces resolution under load and recovers after sustained smooth frames', () => {
+test('Balanced and High reduce resolution under load and recover after sustained smooth frames', () => {
   assert.deepEqual(qualities, ['Performance', 'Balanced', 'High']);
   for (const settings of [presets, mobilePresets]) {
-    for (const quality of qualities) {
+    for (const quality of ['Balanced', 'High']) {
       const { scale, floor } = settings[quality];
       const budget = frameBudget(quality, settings === mobilePresets);
       const run = (fps, frames) => {

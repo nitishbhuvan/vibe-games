@@ -2,7 +2,7 @@ import { Check } from 'lucide-react';
 import { qualities, type Graphics } from './graphics.ts';
 
 const descriptions = {
-  Performance: 'Prioritizes frame rate with simpler scenery and lighting.',
+  Performance: 'Classic city scenery and static reflections for smoother racing.',
   Balanced: 'Adds shadows and reduced-resolution reflections.',
   High: 'Full detail and live reflections. Best on faster devices.',
 };

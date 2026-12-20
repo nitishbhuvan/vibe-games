@@ -2,35 +2,38 @@ import { readSaved, writeSaved } from '../../utils/storage.ts';
 
 export const qualities = ['Performance', 'Balanced', 'High'] as const;
 export type Quality = (typeof qualities)[number];
+export type EnhancedQuality = Exclude<Quality, 'Performance'>;
 export interface Graphics {
   quality: Quality;
   showFps: boolean;
 }
 
 const key = 'vibe-overdrive-graphics-v1';
-export function loadGraphics(): Graphics {
+export const touchFirst = () =>
+  globalThis.matchMedia?.('(pointer: coarse) and (hover: none)').matches ?? false;
+
+export function loadGraphics(mobile = touchFirst()): Graphics {
+  const fallback = mobile ? 'Performance' : 'Balanced';
   try {
     const saved = JSON.parse(readSaved(key) || '{}');
     return {
-      quality: qualities.find((q) => q === saved?.quality) ?? 'Performance',
+      quality: qualities.find((q) => q === saved?.quality) ?? fallback,
       showFps: saved?.showFps === true,
     };
   } catch {
-    return { quality: 'Performance', showFps: false };
+    return { quality: fallback, showFps: false };
   }
 }
 
 export const saveGraphics = (graphics: Graphics) => writeSaved(key, JSON.stringify(graphics));
 
 export const presets = {
-  Performance: { scale: 0.6, floor: 0.4, shadowSize: 0, buildingRows: 1, rivalRange: 175 },
   Balanced: { scale: 0.8, floor: 0.58, shadowSize: 1024, buildingRows: 2, rivalRange: 245 },
   High: { scale: 1, floor: 0.76, shadowSize: 2048, buildingRows: 3, rivalRange: 340 },
 };
 
 // Only use these on touch-first devices. A narrow desktop window keeps its usual renderer.
 export const mobilePresets = {
-  Performance: { scale: 0.88, floor: 0.66, facadeScale: 0.5, detailRange: 10, pixels: 1000000 },
   Balanced: { scale: 0.94, floor: 0.74, facadeScale: 0.75, detailRange: 20, pixels: 1450000 },
   High: { scale: 1, floor: 0.82, facadeScale: 1, detailRange: 36, pixels: 1900000 },
 };
@@ -49,7 +52,7 @@ export function renderRatio(
 
 // Sample real frame intervals, independently of the capped physics timestep.
 // Downshift quickly, but wait for sustained headroom before trying more pixels.
-export function frameBudget(quality: Quality, mobile = false) {
+export function frameBudget(quality: EnhancedQuality, mobile = false) {
   const { scale, floor } = mobile ? mobilePresets[quality] : presets[quality];
   let frames = 0,
     elapsed = 0,

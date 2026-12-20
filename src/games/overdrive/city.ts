@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Reflections } from './reflections.ts';
-import { mobilePresets, presets, type Quality } from './graphics.ts';
+import { mobilePresets, presets, type EnhancedQuality } from './graphics.ts';
 import { canopy, hillside, palmLeaves } from './foliage.ts';
 import { asphalt, environment, facade } from './environment.ts';
 import { randomSource, texture } from './paint.ts';
@@ -155,18 +155,18 @@ function road(
   light: Light,
   s: Streets,
   reflections: Reflections,
-  quality: Quality,
+  quality: EnhancedQuality,
 ) {
   const night = light === 'Night';
   const map = asphalt(light);
-  if (quality !== 'High') map.anisotropy = quality === 'Performance' ? 2 : 4;
+  if (quality === 'Balanced') map.anisotropy = 4;
   const material = new T.MeshPhongMaterial({
     map,
     specular: night ? 0x363648 : 0x5c5450,
     shininess: night ? 46 : 32,
     emissiveMap: map,
     emissive: night ? 0x454f83 : 0x151515,
-    bumpMap: quality === 'Performance' ? null : map,
+    bumpMap: map,
     bumpScale: 0.007,
   });
   reflections.coat(material, 'road');
@@ -394,11 +394,10 @@ export function makeCity(
   light: Light,
   glow: T.Texture,
   reflections: Reflections,
-  quality: Quality,
+  quality: EnhancedQuality,
   mobile: boolean,
 ) {
   const preset = presets[quality];
-  const fast = quality === 'Performance';
   const { city } = track.layout;
   const tokyo = city === 'Tokyo',
     miami = city === 'Miami',
@@ -409,7 +408,7 @@ export function makeCity(
   const s = new Streets();
   road(scene, track, light, s, reflections, quality);
   const facadeScale = mobile ? mobilePresets[quality].facadeScale : 1;
-  const facades = [0, 1, 2].map((i) => facade(light, i, !tokyo, facadeScale, mobile && fast));
+  const facades = [0, 1, 2].map((i) => facade(light, i, !tokyo, facadeScale));
   const { material: leaves, frond } = palmLeaves();
   const tree = canopy(light);
   const plane = new T.PlaneGeometry();
@@ -417,12 +416,12 @@ export function makeCity(
     const pos = base.clone().addScaledVector(up, height * 0.5);
     const color = rand() > 0.5 ? 0xb3c6b5 : 0xfff4d4;
     s.put(tree, pos, width, height, 1, yaw, color, plane);
-    if (!fast) s.put(tree, pos, width, height, 1, yaw + Math.PI * 0.5, color, plane);
+    s.put(tree, pos, width, height, 1, yaw + Math.PI * 0.5, color, plane);
   }
   function palm(base: T.Vector3) {
     const crown = base.clone().add(new T.Vector3(rand() * 1.5, 7 + rand() * 5, 0));
     s.beam(s.solid, base, crown, 0.34, 0x80644b);
-    const fronds = fast ? 5 : quality === 'Balanced' ? 7 : 10;
+    const fronds = quality === 'Balanced' ? 7 : 10;
     for (let j = 0; j < fronds; j++)
       s.put(
         leaves,
@@ -502,7 +501,7 @@ export function makeCity(
     side: T.DoubleSide,
   });
   const cliffs = city === 'Monaco' ? hillside() : undefined;
-  const rock = new T.SphereGeometry(1, fast ? 12 : 36, fast ? 6 : 18);
+  const rock = new T.SphereGeometry(1, 36, 18);
   if (cliffs) {
     const vertices = rock.attributes.position;
     const v = new T.Vector3();
@@ -543,7 +542,7 @@ export function makeCity(
     s.put(s.solid, roof, w + 0.5, 0.9, w + 0.5, yaw, miami ? 0xe2b9ad : tokyo ? 0x34425b : 0xa3614e);
     if (!tokyo) {
       const balcony = miami ? [0xefe6e2, 0xedaf97, 0x97dbd9][style] : 0xe5d8c6;
-      for (let y = 4; y < h; y += fast ? 12 : 4)
+      for (let y = 4; y < h; y += 4)
         s.put(s.solid, base.clone().addScaledVector(up, y), w + 1, 0.42, w + 1, yaw, balcony);
       if (!miami)
         s.put(s.solid, roof.clone().addScaledVector(up, 1.1), w * 0.8, 1.6, w * 0.84, yaw, 0xb17150);
@@ -658,17 +657,16 @@ export function makeCity(
     for (const side of [-1, 1]) {
       if (!seaSide(d, side)) {
         if (!tokyo && d % 24 === 0) palm(position(p, side * 14, -0.7));
-        if ((!miami || d % 36 === 0) && (!fast || d % 24 === 0)) {
+        if (!miami || d % 36 === 0) {
           const h = 8 + rand() * 7;
           plant(position(p, side * (14 + rand() * 4), -0.5), h, h * (0.69 + rand() * 0.37), yaw);
         }
-        if (!fast)
-          for (const t of quality === 'High' ? [-3, 3] : [0])
-            plant(position(track.at(d + t), side * 13.6, -1.3), 4 + rand() * 2, 7, yaw);
+        for (const t of quality === 'High' ? [-3, 3] : [0])
+          plant(position(track.at(d + t), side * 13.6, -1.3), 4 + rand() * 2, 7, yaw);
       } else if (miami) {
-        if (!fast || d % 24 === 0) palm(position(p, side * 14, -0.7));
+        palm(position(p, side * 14, -0.7));
       }
-      if (!fast && !seaSide(d, side) && (d < 80 || d > track.length - 75 || Math.abs(p.turn) > 0.006)) {
+      if (!seaSide(d, side) && (d < 80 || d > track.length - 75 || Math.abs(p.turn) > 0.006)) {
         for (const delta of [-4, 0, 4]) {
           const f = track.at(d + delta);
           s.put(fence, position(f, side * 9.39, 1.91), 4.1, 2.04, 1, angle(f) + Math.PI / 2, white, plane);

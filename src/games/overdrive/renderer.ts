@@ -4,7 +4,14 @@ import { makeCar } from './car.ts';
 import { makeCity, position } from './city.ts';
 import { bloom } from './paint.ts';
 import { makeReflections } from './reflections.ts';
-import { frameBudget, mobilePresets, presets, renderRatio, type Quality } from './graphics.ts';
+import {
+  frameBudget,
+  mobilePresets,
+  presets,
+  renderRatio,
+  touchFirst,
+  type EnhancedQuality,
+} from './graphics.ts';
 import type { Race } from './race.ts';
 import { clamp, wrap, type Light } from './tracks.ts';
 
@@ -29,11 +36,10 @@ function disposeScene(scene: T.Scene) {
   textures.forEach((tex) => tex.dispose());
 }
 
-export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, quality: Quality) {
+export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, quality: EnhancedQuality) {
   const preset = presets[quality];
-  const mobile = matchMedia('(pointer: coarse) and (hover: none)').matches ? mobilePresets[quality] : null;
+  const mobile = touchFirst() ? mobilePresets[quality] : null;
   const budget = frameBudget(quality, !!mobile);
-  const performanceMode = quality === 'Performance';
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: !!mobile || quality === 'High',
@@ -52,7 +58,7 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, qu
   const reflections = makeReflections(light, quality);
   const { sky, shadow } = makeCity(scene, race.track, light, glow, reflections, quality, !!mobile);
   const models = race.cars.map((car, i) => {
-    const model = makeCar(car.paint, reflections, glow, i, light, performanceMode, mobile?.detailRange);
+    const model = makeCar(i === 0 ? 0xcf092a : car.paint, reflections, glow, i, light, mobile?.detailRange);
     scene.add(model.group);
     return model;
   });
@@ -124,12 +130,12 @@ export function raceView(canvas: HTMLCanvasElement, race: Race, light: Light, qu
         model.flames.scale.z = 1 + 0.12 * Math.sin(race.time * 27) + 0.08 * Math.sin(race.time * 41);
       const brake = i === 0 && braking;
       model.tail.opacity = brake ? 1.55 : light === 'Day' ? 0.1 : 0.68;
-      if (model.pool) model.pool.opacity = brake ? 0.78 : light === 'Day' ? 0.04 : 0.48;
+      model.pool.opacity = brake ? 0.78 : light === 'Day' ? 0.04 : 0.48;
     });
     const p = track.at(player.distance);
     headlights.position.copy(position(track.at(player.distance + 1.92), player.lane, 0.71));
     headlights.target.position.copy(position(track.at(player.distance + 11), player.lane, 0));
-    smoke.visible = !reduce && !performanceMode && (race.drifting || race.impact > 0);
+    smoke.visible = !reduce && (race.drifting || race.impact > 0);
     if (smoke.visible) {
       for (let i = 0; i < 36; i++) {
         const t = wrap(i / 36 + race.time * 3, 1);
