@@ -5,7 +5,7 @@ import { Texture } from 'three';
 import { makeCar } from '../src/games/overdrive/car.ts';
 import { makeCar as makeOriginalCar } from '../src/games/overdrive/performance/car.ts';
 import { makeReflections } from '../src/games/overdrive/reflections.ts';
-import { Race, controls, costs, tank, topSpeed } from '../src/games/overdrive/race.ts';
+import { Race, controls, costs, stepCheatCode, tank, topSpeed } from '../src/games/overdrive/race.ts';
 import { layouts, makeTrack, laps, limit } from '../src/games/overdrive/tracks.ts';
 import { buy, reward } from '../src/games/overdrive/profile.ts';
 import {
@@ -212,4 +212,30 @@ test('payouts, personal bests, insufficient credits and upgrade caps', () => {
   assert.equal(buy(profile, 'nitro'), profile);
   assert.equal(profile.parts.nitro, costs.length);
   assert.ok(tank(profile.parts.nitro) > tank(0));
+});
+
+test('NITRO cheat code detector and unlimited nitro race behavior', () => {
+  const type = (seq) => {
+    let buffer = '';
+    let matched = false;
+    for (const key of seq) {
+      const res = stepCheatCode(buffer, key);
+      buffer = res.buffer;
+      if (res.matched) matched = true;
+    }
+    return matched;
+  };
+  assert.equal(type(['n', 'i', 't', 'r', 'o']), true);
+  assert.equal(type(['Shift', 'N', 'I', 'T', 'R', 'O']), true);
+  assert.equal(type(['a', 'd', 'N', 'i', 't', 'r', 'o']), true);
+  assert.equal(type(['n', 'i', ' ', 't', 'r', 'o']), false);
+  assert.equal(type(['n', 'i', 'ArrowLeft', 't', 'r', 'o']), false);
+
+  const track = makeTrack(layouts[0]);
+  const race = new Race(track, stock, 0, true);
+  for (let i = 0; i < 360; i++) race.step(dt, controls);
+  // Hold nitro well past the normal 3-second tank capacity.
+  for (let i = 0; i < 120 * 6; i++) race.step(dt, { ...controls, nitro: true });
+  assert.equal(race.boosting, true);
+  assert.equal(race.nitro, tank(0));
 });

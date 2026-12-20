@@ -721,6 +721,12 @@
 .od-pads {
   display: none;
 }
+.od .od-exit {
+  display: none;
+}
+.game-stage:fullscreen .od .od-exit {
+  display: inline-flex;
+}
 .game-stage:fullscreen .od-screen,
 .game-stage:fullscreen .od-race {
   height: 100dvh;

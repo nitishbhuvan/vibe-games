@@ -25,9 +25,19 @@ export function timeLabel(seconds: number) {
   );
 }
 
+export const NITRO_CHEAT = 'NITRO';
+
+export function stepCheatCode(buffer: string, key: string, code = NITRO_CHEAT) {
+  if (key === 'Shift' || key === 'CapsLock') return { buffer, matched: false };
+  if (key.length !== 1 || !/^[a-z]$/i.test(key)) return { buffer: '', matched: false };
+  const next = (buffer + key.toUpperCase()).slice(-code.length);
+  return next === code ? { buffer: '', matched: true } : { buffer: next, matched: false };
+}
+
 export class Race {
   track: Track;
   parts: Parts;
+  unlimitedNitro: boolean;
   cars = drivers.map((driver, i) => ({
     ...driver,
     distance: -26 + i * 5,
@@ -50,10 +60,11 @@ export class Race {
   lap = 1;
   seed: number;
 
-  constructor(track: Track, parts: Parts, seed = Math.random() * 6) {
+  constructor(track: Track, parts: Parts, seed = Math.random() * 6, unlimitedNitro = false) {
     this.track = track;
     this.parts = parts;
     this.seed = seed;
+    this.unlimitedNitro = unlimitedNitro;
     this.nitro = tank(parts.nitro);
   }
 
@@ -67,9 +78,11 @@ export class Race {
     const steer = Number(input.right) - Number(input.left);
     const capacity = tank(this.parts.nitro);
     this.drifting = input.brake && !!steer && car.speed > 24;
-    this.boosting = !input.brake && input.nitro && this.nitro > 0;
+    this.boosting = !input.brake && input.nitro && (this.unlimitedNitro || this.nitro > 0);
     const recharge = this.drifting && steer * turn > 0.002 ? 1.05 : 0.055;
-    this.nitro = clamp(this.nitro + dt * (this.boosting ? -1 : input.nitro ? 0 : recharge), 0, capacity);
+    this.nitro = this.unlimitedNitro
+      ? capacity
+      : clamp(this.nitro + dt * (this.boosting ? -1 : input.nitro ? 0 : recharge), 0, capacity);
     const max = topSpeed(this.parts.engine);
     const accel = 16 + this.parts.engine * 1.5 - (7 * car.speed) / max;
     const dv = input.brake

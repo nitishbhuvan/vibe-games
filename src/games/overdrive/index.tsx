@@ -10,6 +10,7 @@ import {
   Coins,
   Flag,
   Gamepad2,
+  Minimize2,
   Moon,
   Route,
   Settings2,
@@ -23,13 +24,14 @@ import {
   Zap,
 } from 'lucide-react';
 import type { GameComponentProps } from '../types';
+import { ignoreShortcut } from '../../utils/keyboard';
 import { cities, layouts, laps, lights, makeTrack, wrap, type Light, type Track } from './tracks.ts';
-import { costs, prizes, tank, timeLabel, topSpeed, upgrades, type Race } from './race.ts';
+import { costs, prizes, stepCheatCode, tank, timeLabel, topSpeed, upgrades, type Race } from './race.ts';
 import { buy, loadProfile, reward, saveProfile } from './profile.ts';
 import { ignition } from './sound.ts';
 import { Event, Instructions, MiniMap } from './Event.tsx';
 import { GraphicsControls } from './GraphicsControls.tsx';
-import { loadGraphics, saveGraphics, type Graphics } from './graphics.ts';
+import { loadGraphics, saveGraphics, touchFirst, type Graphics } from './graphics.ts';
 import '@fontsource/barlow-condensed/latin-600-italic.css';
 import '@fontsource/barlow-condensed/latin-800-italic.css';
 import './style.css';
@@ -97,6 +99,7 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
     saveGraphics(next);
   };
   const [temporary, setTemporary] = useState(false);
+  const [unlimitedNitro, setUnlimitedNitro] = useState(false);
   const circuits = circuitList[city];
   const track = useMemo(() => makeTrack(circuits[route]), [circuits, route]);
   const name = track.layout.name;
@@ -108,6 +111,18 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
     },
     [],
   );
+  useEffect(() => {
+    if (touchFirst()) return;
+    let buffer = '';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || ignoreShortcut(e) || touchFirst()) return;
+      const step = stepCheatCode(buffer, e.key);
+      buffer = step.buffer;
+      if (step.matched) setUnlimitedNitro(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   useEffect(() => {
     if (page === 'race') return;
     sound.current?.close();
@@ -160,6 +175,19 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
       Race setup
     </button>
   );
+  const exitFullscreen = (
+    <button
+      type="button"
+      className="od-dark od-square od-exit"
+      aria-label="Exit fullscreen"
+      title="Exit fullscreen"
+      onClick={() => {
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+      }}
+    >
+      <Minimize2 />
+    </button>
+  );
   const change = (delta: number) => setRoute(wrap(route + delta, circuits.length));
   return (
     <section className="od" aria-label="Overdrive" data-city={cities[city]}>
@@ -173,6 +201,7 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
           changeGraphics={changeGraphics}
           best={profile.best[name]}
           muted={!!isMuted}
+          unlimitedNitro={unlimitedNitro}
           audio={sound}
           finish={finish}
           restart={begin}
@@ -212,6 +241,7 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
                 >
                   <Gamepad2 />
                 </button>
+                {exitFullscreen}
               </div>
               <div className="od-stage-info" aria-live="polite">
                 <MiniMap track={track} />
@@ -275,6 +305,7 @@ export default function Overdrive({ isMuted, onGameOver }: GameComponentProps) {
               <div className="od-nav">
                 {back}
                 {credits}
+                {exitFullscreen}
               </div>
               {temporary && (
                 <p role="status">Progress will last for this tab only. Browser storage is unavailable.</p>

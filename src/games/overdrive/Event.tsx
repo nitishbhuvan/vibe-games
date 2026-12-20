@@ -19,6 +19,7 @@ interface Props {
   best?: number;
   audio: RefObject<ReturnType<typeof ignition>>;
   muted: boolean;
+  unlimitedNitro?: boolean;
   finish: (race: Race) => void;
   restart: () => void;
   quit: () => void;
@@ -274,6 +275,7 @@ export function Event({
   track,
   light,
   muted,
+  unlimitedNitro,
   audio,
   parts,
   best,
@@ -297,6 +299,7 @@ export function Event({
   const input = useRef({ ...controls });
   const suspended = useRef(false);
   const silent = useRef(muted);
+  const infiniteNitro = useRef(!!unlimitedNitro);
   const touch = useRef(new Map<number, keyof Input>());
   usePlayViewport(canvas, true);
 
@@ -315,10 +318,22 @@ export function Event({
     silent.current = muted;
   }, [muted]);
   useEffect(() => {
+    infiniteNitro.current = !!unlimitedNitro;
+    if (unlimitedNitro && session.current) {
+      const { race } = session.current;
+      race.unlimitedNitro = true;
+      race.nitro = tank(race.parts.nitro);
+    }
+  }, [unlimitedNitro]);
+  useEffect(() => {
     const element = canvas.current!;
     const music = audio.current;
     // The parent keys each new event. Changing graphics replaces only its view.
-    const state = (session.current ??= { race: new Race(track, parts), lapStart: 0, pending: 0 });
+    const state = (session.current ??= {
+      race: new Race(track, parts, undefined, infiniteNitro.current),
+      lapStart: 0,
+      pending: 0,
+    });
     const { race } = state;
     const pointers = touch.current;
     let view: ReturnType<typeof performanceView> | ReturnType<typeof raceView> | undefined;
